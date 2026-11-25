@@ -41,7 +41,8 @@ While the widget is installed, include its place in scheduled alert checks and r
 | Current conditions | Follow the observation-stations URL, select the closest reporting station, and request `/stations/{id}/observations/latest`. Use the observation timestamp for Today and the supplied heat index or wind chill when applicable. |
 | Hourly and seven-day forecasts | Follow the forecast URLs from the point response. Preserve period start/end times, precipitation probabilities, and NWS wording. |
 | Active alerts | Request `/alerts/active?point={lat},{lon}` as GeoJSON. Both the screens and the background worker use this point query. |
-| Radar and base map | Overlay Iowa Environmental Mesonet NEXRAD reflectivity tiles on a free vector base map in MapLibre. IEM documents the latest mosaic as `ridge::USCOMP-N0Q-0` and archived frames as `ridge::USCOMP-N0Q-YYYYMMDDHHMI` using UTC. OpenFreeMap is the base-map candidate. NOAA MRMS is a fallback candidate if the IEM service becomes unavailable. |
+| Base map | Use OpenFreeMap’s public vector tiles in MapLibre for streets and place labels beneath the radar. Keep the map’s attribution control accessible so users can see the OpenMapTiles and OpenStreetMap credits. [OpenFreeMap attribution](https://openfreemap.org/#attribution) |
+| Radar | Overlay Iowa Environmental Mesonet NEXRAD reflectivity tiles on the base map. IEM documents the latest mosaic as `ridge::USCOMP-N0Q-0` and archived frames as `ridge::USCOMP-N0Q-YYYYMMDDHHMI` using UTC. NOAA MRMS is a fallback candidate if the IEM service becomes unavailable. |
 
 Send a descriptive `User-Agent` with the app name and a maintainer contact email on every NWS request. Use the point and station metadata to discover endpoints. [NWS API](https://www.weather.gov/documentation/services-web-api) · [IEM tile services](https://mesonet.agron.iastate.edu/ogc/)
 
@@ -86,12 +87,11 @@ Each milestone ends with a check on a USB-installed build.
 | 2. Conditions and forecasts | Compare Today’s 12-hour strip with Forecast’s first 12 hours. Expand a day for its written forecast. Refresh, switch to airplane mode, and reopen the app. The saved weather and its original timestamps remain visible. |
 | 3. In-app alerts | Using a known alert response, verify banner, severity order, full text, and expiry for the matching place. A successful empty response clears the banner. A network failure shows the last check time and the refresh failure. |
 | 4. Notifications | Run the worker repeatedly against a new warning, a repeat, an update, and a cancellation. Verify one initial notification per affected enabled place, an in-place update, and dismissal. Check channel, tap destination, and the permission-denied path. |
-| 5. Radar | Center on each place, zoom, recenter, then play and pause the hour loop. Verify that timestamps track the displayed frames and that a missing frame is identified. |
+| 5. Radar | Center on each place, zoom, recenter, then play and pause the hour loop. Verify that streets and place labels remain readable, map credits are accessible, timestamps track the displayed frames, and a missing frame is identified. |
 | 6. Home-screen widget | Add the widget and compare its place, temperature, units, and observation time with Today. With notifications off, verify a new alert shows the badge and a successful empty alert check clears it. Change the default ZIP and verify the widget switches places. |
 
 ## Decisions for discussion
 
 | Topic | Decision to make |
 | --- | --- |
-| Base map | Select a free provider after checking its usage and attribution terms. |
 | Appearance | Follow the Android system theme, or choose a fixed light or dark theme. |
