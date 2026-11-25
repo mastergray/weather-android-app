@@ -1,0 +1,144 @@
+package com.mastergray.weather
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+private val Context.settings by preferencesDataStore("settings")
+private val defaultKey = stringPreferencesKey("default_zip")
+
+data class PlacesState(
+    val places: List<Place>,
+    val selected: Place?,
+    val defaultZip: String?,
+)
+
+class PlacesModel(app: Application) : AndroidViewModel(app) {
+    private val dao = WeatherDatabase.open(app).places()
+    private val lookup = ZipLookup(app)
+    private val settings = app.settings
+    private val selection = MutableStateFlow<String?>(null)
+    private val edits = Mutex()
+    val message = MutableStateFlow<String?>(null)
+    val saving = MutableStateFlow(false)
+    val pointStatus = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val pending = mutableSetOf<String>()
+
+    val state = combine(dao.observe(), selection, settings.data.map { it[defaultKey] }) { places, zip, preferred ->
+        val default = places.find { it.zip == preferred } ?: places.firstOrNull()
+        PlacesState(places, places.find { it.zip == zip } ?: default, default?.zip)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val connectivity = app.getSystemService(ConnectivityManager::class.java)
+    private val networkListener = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            viewModelScope.launch { state.value?.places?.filter { it.office == null }?.forEach(::resolve) }
+        }
+    }
+
+    init {
+        connectivity.registerDefaultNetworkCallback(networkListener)
+        viewModelScope.launch {
+            var previous = emptySet<String>()
+            dao.observe().collect { places ->
+                val unresolved = places.filter { it.office == null }
+                unresolved.filter { it.zip !in previous }.forEach(::resolve)
+                previous = unresolved.map { it.zip }.toSet()
+            }
+        }
+    }
+
+    fun select(zip: String) { selection.value = zip }
+
+    fun add(zip: String) {
+        if (saving.value) return
+        saving.value = true
+        viewModelScope.launch {
+            try {
+                edits.withLock {
+                    val place = lookup.lookup(zip)
+                    if (place == null) {
+                        message.value = "No weather region is available for ZIP $zip."
+                    } else if (dao.append(place)) {
+                        if (settings.data.map { it[defaultKey] }.first() == null) {
+                            settings.edit { it[defaultKey] = zip }
+                        }
+                        select(zip)
+                        resolve(place)
+                    } else {
+                        select(zip)
+                        message.value = "$zip is already saved."
+                    }
+                }
+            } finally { saving.value = false }
+        }
+    }
+
+    fun rename(zip: String, name: String) = viewModelScope.launch {
+        edits.withLock { dao.rename(zip, name.trim().ifBlank { zip }) }
+    }
+
+    fun move(zip: String, offset: Int) = viewModelScope.launch {
+        edits.withLock { dao.move(zip, offset) }
+    }
+
+    fun makeDefault(zip: String) = viewModelScope.launch {
+        edits.withLock { settings.edit { it[defaultKey] = zip } }
+    }
+
+    fun remove(zip: String) = viewModelScope.launch {
+        edits.withLock {
+            val next = dao.observe().first().firstOrNull { it.zip != zip }?.zip
+            settings.edit {
+                if (it[defaultKey] == zip) {
+                    if (next == null) it.remove(defaultKey) else it[defaultKey] = next
+                }
+            }
+            dao.delete(zip)
+            if (selection.value == zip) selection.value = null
+        }
+    }
+
+    fun resolve(place: Place) {
+        if (!pending.add(place.zip)) return
+        viewModelScope.launch {
+            fun status(text: String) { pointStatus.value = pointStatus.value + (place.zip to text) }
+            status("Looking up forecast area…")
+            try {
+                val p = Nws.api.point("${place.latitude},${place.longitude}").properties
+                dao.cachePoint(place.zip, p.gridId, p.gridX, p.gridY, p.forecastZone, p.county,
+                    p.timeZone, p.forecast, p.forecastHourly, p.observationStations)
+                pointStatus.value = pointStatus.value - place.zip
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: retrofit2.HttpException) {
+                status(if (e.code() == 404) "NWS has no forecast area for this point." else "NWS could not return the forecast area.")
+            } catch (e: java.io.IOException) {
+                status("Couldn’t reach NWS. Your ZIP is saved.")
+            } catch (e: kotlinx.serialization.SerializationException) {
+                status("NWS returned incomplete forecast area data.")
+            } finally { pending.remove(place.zip) }
+        }
+    }
+
+    override fun onCleared() {
+        connectivity.unregisterNetworkCallback(networkListener)
+        super.onCleared()
+    }
+}
