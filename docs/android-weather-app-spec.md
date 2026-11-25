@@ -27,6 +27,8 @@ The Places menu supports adding, renaming, dragging to reorder, swiping to delet
 
 Settings controls display units, alert notifications per place, and the background check interval. Times on the weather screens use the selected place’s time zone. Missing measurements display as unavailable. A value of zero remains a valid reading.
 
+Version 1 uses one fixed theme across all app screens, independent of the phone’s appearance setting.
+
 ## Home-screen widget
 
 The v1 widget shows the default saved place’s name, latest observed temperature in the selected units, and observation time. Show an alert badge while an active alert covers that ZIP, even if phone notifications for the place are off. Changing the default place switches the widget to that ZIP. If there are no saved places, the widget offers **Add a place**.
@@ -94,4 +96,4 @@ Each milestone ends with a check on a USB-installed build.
 
 | Topic | Decision to make |
 | --- | --- |
-| Appearance | Follow the Android system theme, or choose a fixed light or dark theme. |
+| Appearance | Choose light or dark for the fixed v1 theme. |
