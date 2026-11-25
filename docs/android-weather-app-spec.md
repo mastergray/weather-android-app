@@ -12,7 +12,9 @@ The app costs $0 to run. Each phone stores its own places and settings and conta
 
 ## Places and navigation
 
-On first launch, offer **Add a place**. Accept a five-digit ZIP as text so a leading zero survives entry, storage, and display. Look up its representative point in the bundled US Census ZIP Code Tabulation Area (ZCTA) file. If the ZIP has no entry, explain that coverage is unavailable for that ZIP and allow another entry. A place can be saved offline and fetch its weather when connectivity returns. [Census Gazetteer files](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html)
+On first launch, offer **Add a place** and prompt for a five-digit US ZIP code. Look up the ZIP’s representative point in the bundled US Census ZIP Code Tabulation Area (ZCTA) file. If found, save the ZIP as text in Room, preserving leading zeros, along with its coordinates. The saved region is available on subsequent launches, even offline. If the ZIP has no entry, explain that coverage is unavailable and allow another entry. [Census Gazetteer files](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html)
+
+Manually entered ZIP codes are the only source of location. Forecasts, radar, and alerts use the saved coordinates for each region. The app uses no GPS and requests no Android location permissions.
 
 The Places menu supports adding, renaming, dragging to reorder, swiping to delete, and choosing which place opens first. Launch on that place’s Today tab. If it is deleted, open the first remaining place in the saved order. Deleting the last place returns to **Add a place**. Swiping between places keeps the selected tab. Provide a place picker so switching is also possible while interacting with the radar map or hourly strip.
 
@@ -74,7 +76,7 @@ Each milestone ends with a check on a USB-installed build.
 
 | Milestone | Acceptance check |
 | --- | --- |
-| 1. Places | Add two supported ZIPs, including one with a leading zero. Rename and reorder them, choose the second as default, and relaunch. Verify the chosen place opens and its grid and zones resolve online. |
+| 1. Places | With device location off and the phone offline, enter two supported ZIPs, including one with a leading zero. Rename and reorder them, choose the second as default, then close and reopen the app. Verify both ZIPs persist exactly as entered, the default opens, and no location permission prompt appears. Reconnect and verify the selected ZIP’s grid and zones resolve. |
 | 2. Conditions and forecasts | Compare Today’s 12-hour strip with Forecast’s first 12 hours. Expand a day for its written forecast. Refresh, switch to airplane mode, and reopen the app. The saved weather and its original timestamps remain visible. |
 | 3. In-app alerts | Using a known alert response, verify banner, severity order, full text, and expiry for the matching place. A successful empty response clears the banner. A network failure shows the last check time and the refresh failure. |
 | 4. Notifications | Run the worker repeatedly against a new warning, a repeat, an update, and a cancellation. Verify one initial notification per affected enabled place, an in-place update, and dismissal. Check channel, tap destination, and the permission-denied path. |
@@ -84,7 +86,6 @@ Each milestone ends with a check on a USB-installed build.
 
 | Topic | Decision to make |
 | --- | --- |
-| Current location | Keep v1 focused on saved ZIP codes, or add an optional GPS-based current location. |
 | Home-screen widget | Include current temperature and an alert badge in v1, or defer the widget. |
 | Base map | Select a free provider after checking its usage and attribution terms. |
 | Appearance | Follow the Android system theme, or choose a fixed light or dark theme. |
