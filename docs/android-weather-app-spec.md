@@ -27,6 +27,12 @@ The Places menu supports adding, renaming, dragging to reorder, swiping to delet
 
 Settings controls display units, alert notifications per place, and the background check interval. Times on the weather screens use the selected place’s time zone. Missing measurements display as unavailable. A value of zero remains a valid reading.
 
+## Home-screen widget
+
+The v1 widget shows the default saved place’s name, latest observed temperature in the selected units, and observation time. Show an alert badge while an active alert covers that ZIP, even if phone notifications for the place are off. Changing the default place switches the widget to that ZIP. If there are no saved places, the widget offers **Add a place**.
+
+While the widget is installed, include its place in scheduled alert checks and refresh its conditions when the 30-minute weather cache expires and a network connection is available. Use the same stored results as Today. On a failed check, keep the observation time visible and mark alert status as unknown.
+
 ## Weather data and offline behavior
 
 | Need | Source and retrieval |
@@ -81,11 +87,11 @@ Each milestone ends with a check on a USB-installed build.
 | 3. In-app alerts | Using a known alert response, verify banner, severity order, full text, and expiry for the matching place. A successful empty response clears the banner. A network failure shows the last check time and the refresh failure. |
 | 4. Notifications | Run the worker repeatedly against a new warning, a repeat, an update, and a cancellation. Verify one initial notification per affected enabled place, an in-place update, and dismissal. Check channel, tap destination, and the permission-denied path. |
 | 5. Radar | Center on each place, zoom, recenter, then play and pause the hour loop. Verify that timestamps track the displayed frames and that a missing frame is identified. |
+| 6. Home-screen widget | Add the widget and compare its place, temperature, units, and observation time with Today. With notifications off, verify a new alert shows the badge and a successful empty alert check clears it. Change the default ZIP and verify the widget switches places. |
 
 ## Decisions for discussion
 
 | Topic | Decision to make |
 | --- | --- |
-| Home-screen widget | Include current temperature and an alert badge in v1, or defer the widget. |
 | Base map | Select a free provider after checking its usage and attribution terms. |
 | Appearance | Follow the Android system theme, or choose a fixed light or dark theme. |
