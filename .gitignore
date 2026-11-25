@@ -1,0 +1,26 @@
+# AI
+.claude/
+.agents/
+.codex/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+
+# Kotlin and Android
+.env
+build/
+.gradle/
+local.properties
+*.apk
+*.aab
+.kotlin/

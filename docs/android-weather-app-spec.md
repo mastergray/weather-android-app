@@ -1,0 +1,90 @@
+# Personal Android weather app
+
+Version 1 · Draft for discussion · November 25, 2026
+
+Based on [Joe’s November 22 product brief](../res/Personal%20Weather%20App%20Spec.md).
+
+## Purpose
+
+On one or two personal Android phones, answer three questions for a saved US ZIP code. What is the weather now? What is coming over the next week? Has the National Weather Service (NWS) issued an alert for this place?
+
+The app costs $0 to run. Each phone stores its own places and settings and contacts the data providers directly. Setup requires no account, API key, backend, or Play Store listing. Display temperatures in °F, wind in mph, and precipitation in inches by default.
+
+## Places and navigation
+
+On first launch, offer **Add a place**. Accept a five-digit ZIP as text so a leading zero survives entry, storage, and display. Look up its representative point in the bundled US Census ZIP Code Tabulation Area (ZCTA) file. If the ZIP has no entry, explain that coverage is unavailable for that ZIP and allow another entry. A place can be saved offline and fetch its weather when connectivity returns. [Census Gazetteer files](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html)
+
+The Places menu supports adding, renaming, dragging to reorder, swiping to delete, and choosing which place opens first. Launch on that place’s Today tab. If it is deleted, open the first remaining place in the saved order. Deleting the last place returns to **Add a place**. Swiping between places keeps the selected tab. Provide a place picker so switching is also possible while interacting with the radar map or hourly strip.
+
+| Tab | What the user sees and can do |
+| --- | --- |
+| Today | Show the place name, current temperature, feels-like temperature, sky conditions, wind, humidity, and the observation time. Show a red or orange banner for active alerts that opens Alerts. A horizontal strip shows the next 12 hours. |
+| Forecast | Show the next 48 hours and a seven-day list with daytime highs, nighttime lows, and precipitation chances. Tapping a day reveals the full NWS text for its available day and night periods. Retain a first period such as “Tonight” when the forecast starts after sunset. |
+| Radar | Open a map centered on the selected place. Show the latest available frame, its valid time, a reflectivity legend, and attribution. Support pinch to zoom, recenter, and play/pause for the past hour in five-minute steps. Label gaps or unavailable coverage so a missing image cannot be mistaken for clear skies. |
+| Alerts | Show active alerts covering the place’s representative point, most severe first. Each entry gives the event, issue and expiry times, full text, and any NWS instructions. Show the last successful check time, including when the result contains zero alerts. |
+
+Settings controls display units, alert notifications per place, and the background check interval. Times on the weather screens use the selected place’s time zone. Missing measurements display as unavailable. A value of zero remains a valid reading.
+
+## Weather data and offline behavior
+
+| Need | Source and retrieval |
+| --- | --- |
+| Forecast and station discovery | Resolve the ZIP point with `GET /points/{lat},{lon}` at `api.weather.gov`. Cache the returned forecast and hourly URLs, observation-stations URL, grid, zones, and time zone. Resolve again if the cached mapping stops working. |
+| Current conditions | Follow the observation-stations URL, select the closest reporting station, and request `/stations/{id}/observations/latest`. Use the observation timestamp for Today and the supplied heat index or wind chill when applicable. |
+| Hourly and seven-day forecasts | Follow the forecast URLs from the point response. Preserve period start/end times, precipitation probabilities, and NWS wording. |
+| Active alerts | Request `/alerts/active?point={lat},{lon}` as GeoJSON. Both the screens and the background worker use this point query. |
+| Radar and base map | Overlay Iowa Environmental Mesonet NEXRAD reflectivity tiles on a free vector base map in MapLibre. IEM documents the latest mosaic as `ridge::USCOMP-N0Q-0` and archived frames as `ridge::USCOMP-N0Q-YYYYMMDDHHMI` using UTC. OpenFreeMap is the base-map candidate. NOAA MRMS is a fallback candidate if the IEM service becomes unavailable. |
+
+Send a descriptive `User-Agent` with the app name and a maintainer contact email on every NWS request. Use the point and station metadata to discover endpoints. [NWS API](https://www.weather.gov/documentation/services-web-api) · [IEM tile services](https://mesonet.agron.iastate.edu/ogc/)
+
+Show cached conditions and forecasts as soon as a place opens. Refresh each missing or more-than-30-minute-old weather record. Pull to refresh requests fresh data immediately. A failed request preserves the last good result and its timestamp. On a first visit with no cached data, show which data could not load and offer retry. Opening Today or Alerts also refreshes alerts, including for places with notifications disabled. If that check fails, label any saved result with the last successful check and indicate that current alert status is unknown.
+
+## Alert delivery
+
+1. When notifications are first enabled, request the Android 13+ notification permission if needed. A denial leaves in-app alerts available. Settings explains how to enable notifications later and where to review battery optimization if checks are delayed.
+2. Schedule one network-constrained periodic WorkManager job. The default and minimum interval is 15 minutes. Check each enabled place independently. Android scheduling, battery restrictions, and connectivity can delay delivery beyond one interval. Explain this in alert settings and identify Wireless Emergency Alerts as the phone’s separate emergency notification service. [WorkManager scheduling](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work)
+3. Store alert identity separately from notification delivery state. Reading the Alerts tab must never consume a pending notification. A newly discovered alert for an enabled place posts once. Repeated checks and app restarts reuse the same notification identity. Use NWS message references to match updates and cancellations. Two warnings with the same event name may be separate incidents.
+4. Update an existing notification in place when a referenced alert is revised. Remove expired or cancelled alerts from the active list and dismiss their notifications. A failed check cannot clear the active list. Tapping a notification opens Alerts for its saved place.
+
+| Android notification channel | Default behavior |
+| --- | --- |
+| Warnings | High importance with sound and lock-screen display, subject to device settings |
+| Watches | Default importance |
+| Advisories and statements | Low importance, silent |
+
+## Android implementation
+
+Use Kotlin, a single activity, Jetpack Compose, Material 3, and screen ViewModels. Support Android 8.0 (API 26) and later. Use Retrofit or Ktor with kotlinx.serialization for NWS data, MapLibre Android for the map, Room for persisted weather, and DataStore for settings. Install from Android Studio over USB debugging with ADB.
+
+The screens observe saved data through repositories. The foreground refresh and WorkManager job share the NWS repository so a successful background fetch is visible the next time the phone opens the app. The ZIP lookup reads local data. The map loads tiles directly from its providers.
+
+| Storage | Data and lifetime |
+| --- | --- |
+| Room `location` | Stable ID, ZIP, display name, coordinates, sort order, notification preference, and cached NWS discovery metadata including selected station. Track the last successful alert check even for an empty result. |
+| Room `forecast_cache` | One row per place and kind (current, hourly, or daily), containing the response and fetch time. Keep observation and forecast valid times inside the payload. |
+| Room `alert_seen` | Persist alert ID, place ID, NWS references, event, severity, issue/expiry, text, instructions, and notification identity/state. Keep the current version available offline. Retire ended alerts and their delivery records once they can no longer recur in an active response. |
+| Bundled `zcta` lookup | Read-only ZIP, latitude, and longitude from a dated Census Gazetteer release. |
+| DataStore | Display units, default place ID, and alert check interval. |
+
+Deleting a place removes its forecast and alert records and dismisses its notifications. Reordering or renaming a place preserves its records and notification preferences.
+
+## Build milestones and acceptance
+
+Each milestone ends with a check on a USB-installed build.
+
+| Milestone | Acceptance check |
+| --- | --- |
+| 1. Places | Add two supported ZIPs, including one with a leading zero. Rename and reorder them, choose the second as default, and relaunch. Verify the chosen place opens and its grid and zones resolve online. |
+| 2. Conditions and forecasts | Compare Today’s 12-hour strip with Forecast’s first 12 hours. Expand a day for its written forecast. Refresh, switch to airplane mode, and reopen the app. The saved weather and its original timestamps remain visible. |
+| 3. In-app alerts | Using a known alert response, verify banner, severity order, full text, and expiry for the matching place. A successful empty response clears the banner. A network failure shows the last check time and the refresh failure. |
+| 4. Notifications | Run the worker repeatedly against a new warning, a repeat, an update, and a cancellation. Verify one initial notification per affected enabled place, an in-place update, and dismissal. Check channel, tap destination, and the permission-denied path. |
+| 5. Radar | Center on each place, zoom, recenter, then play and pause the hour loop. Verify that timestamps track the displayed frames and that a missing frame is identified. |
+
+## Decisions for discussion
+
+| Topic | Decision to make |
+| --- | --- |
+| Current location | Keep v1 focused on saved ZIP codes, or add an optional GPS-based current location. |
+| Home-screen widget | Include current temperature and an alert badge in v1, or defer the widget. |
+| Base map | Select a free provider after checking its usage and attribution terms. |
+| Appearance | Follow the Android system theme, or choose a fixed light or dark theme. |
