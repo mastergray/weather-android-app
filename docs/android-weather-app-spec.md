@@ -16,6 +16,8 @@ On first launch, offer **Add a place** and prompt for a five-digit US ZIP code. 
 
 Manually entered ZIP codes are the only source of location. Forecasts, radar, and alerts use the saved coordinates for each region. The app uses no GPS and requests no Android location permissions.
 
+Today and Saved places show the nearby city and state returned by NWS for the ZIP’s representative point. Cache this label for offline use and keep any user-assigned place name.
+
 The Places menu supports adding, renaming, dragging to reorder, swiping to delete, and choosing which place opens first. Launch on that place’s Today tab. If it is deleted, open the first remaining place in the saved order. Deleting the last place returns to **Add a place**. Swiping between places keeps the selected tab. Provide a place picker so switching is also possible while interacting with the radar map or hourly strip.
 
 | Tab | What the user sees and can do |

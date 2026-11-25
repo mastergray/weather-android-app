@@ -1,6 +1,7 @@
 package com.mastergray.weather
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -31,6 +32,7 @@ data class Place(
     val forecastUrl: String? = null,
     val hourlyUrl: String? = null,
     val stationsUrl: String? = null,
+    val locality: String? = null,
 )
 
 @Dao
@@ -72,12 +74,13 @@ abstract class PlacesDao {
 
     @Query("""UPDATE location SET office = :office, gridX = :x, gridY = :y,
         forecastZone = :zone, countyZone = :county, timeZone = :timeZone,
-        forecastUrl = :forecast, hourlyUrl = :hourly, stationsUrl = :stations WHERE zip = :zip""")
+        forecastUrl = :forecast, hourlyUrl = :hourly, stationsUrl = :stations,
+        locality = COALESCE(:locality, locality) WHERE zip = :zip""")
     abstract suspend fun cachePoint(zip: String, office: String, x: Int, y: Int, zone: String?,
-        county: String?, timeZone: String?, forecast: String, hourly: String, stations: String)
+        county: String?, timeZone: String?, forecast: String, hourly: String, stations: String, locality: String?)
 }
 
-@Database(entities = [Place::class], version = 1)
+@Database(entities = [Place::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
 abstract class WeatherDatabase : RoomDatabase() {
     abstract fun places(): PlacesDao
 

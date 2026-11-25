@@ -48,7 +48,7 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val networkListener = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            viewModelScope.launch { state.value?.places?.filter { it.office == null }?.forEach(::resolve) }
+            viewModelScope.launch { state.value?.places?.filter { it.office == null || it.locality == null }?.forEach(::resolve) }
         }
     }
 
@@ -57,7 +57,7 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var previous = emptySet<String>()
             dao.observe().collect { places ->
-                val unresolved = places.filter { it.office == null }
+                val unresolved = places.filter { it.office == null || it.locality == null }
                 unresolved.filter { it.zip !in previous }.forEach(::resolve)
                 previous = unresolved.map { it.zip }.toSet()
             }
@@ -123,7 +123,8 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
             try {
                 val p = Nws.api.point("${place.latitude},${place.longitude}").properties
                 dao.cachePoint(place.zip, p.gridId, p.gridX, p.gridY, p.forecastZone, p.county,
-                    p.timeZone, p.forecast, p.forecastHourly, p.observationStations)
+                    p.timeZone, p.forecast, p.forecastHourly, p.observationStations,
+                    p.relativeLocation?.properties?.label())
                 pointStatus.value = pointStatus.value - place.zip
             } catch (e: CancellationException) {
                 throw e

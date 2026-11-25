@@ -1,0 +1,105 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "8d49ed999c0ab82319c75a0619c363ff",
+    "entities": [
+      {
+        "tableName": "location",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`zip` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `name` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `office` TEXT, `gridX` INTEGER, `gridY` INTEGER, `forecastZone` TEXT, `countyZone` TEXT, `timeZone` TEXT, `forecastUrl` TEXT, `hourlyUrl` TEXT, `stationsUrl` TEXT, `locality` TEXT, PRIMARY KEY(`zip`))",
+        "fields": [
+          {
+            "fieldPath": "zip",
+            "columnName": "zip",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sortOrder",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "office",
+            "columnName": "office",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "gridX",
+            "columnName": "gridX",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "gridY",
+            "columnName": "gridY",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "forecastZone",
+            "columnName": "forecastZone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "countyZone",
+            "columnName": "countyZone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "timeZone",
+            "columnName": "timeZone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "forecastUrl",
+            "columnName": "forecastUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "hourlyUrl",
+            "columnName": "hourlyUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "stationsUrl",
+            "columnName": "stationsUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "locality",
+            "columnName": "locality",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "zip"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8d49ed999c0ab82319c75a0619c363ff')"
+    ]
+  }
+}

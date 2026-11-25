@@ -124,15 +124,17 @@ private fun WeatherScreen(model: PlacesModel) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Today", style = MaterialTheme.typography.headlineMedium)
-                    Text("ZIP ${current.zip}", style = MaterialTheme.typography.titleLarge)
+                    Text(listOfNotNull(current.locality, "ZIP ${current.zip}").joinToString(" · "),
+                        style = MaterialTheme.typography.titleLarge)
                     Text("National Weather Service", fontWeight = FontWeight.Bold)
                     if (current.office != null) {
                         Text("Forecast grid  ${current.office} · ${current.gridX}, ${current.gridY}")
                         current.forecastZone?.let { Text("Forecast zone  ${it.substringAfterLast('/')}") }
                         current.countyZone?.let { Text("County zone  ${it.substringAfterLast('/')}") }
                         current.timeZone?.let { Text(it) }
-                    } else {
-                        Text(statuses[current.zip] ?: "Waiting for forecast area")
+                    }
+                    if (current.office == null || current.locality == null) {
+                        Text(statuses[current.zip] ?: if (current.office == null) "Waiting for forecast area" else "City and state unavailable")
                         Command("Retry lookup") { model.resolve(current) }
                     }
                 }
@@ -175,7 +177,7 @@ private fun PlaceRow(place: Place, isDefault: Boolean, index: Int, count: Int, m
             }
             Column(Modifier.weight(1f).clickable(onClick = open).padding(6.dp)) {
                 Text(place.name, fontWeight = FontWeight.Bold)
-                val details = listOfNotNull(place.zip.takeIf { it != place.name },
+                val details = listOfNotNull(place.locality, place.zip.takeIf { it != place.name },
                     "Default".takeIf { isDefault }).joinToString(" · ")
                 if (details.isNotEmpty()) Text(details)
             }

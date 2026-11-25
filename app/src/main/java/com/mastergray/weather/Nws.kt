@@ -23,7 +23,17 @@ data class ForecastPoint(
     val forecastZone: String? = null,
     val county: String? = null,
     val timeZone: String? = null,
+    val relativeLocation: RelativeLocation? = null,
 )
+
+@Serializable
+data class RelativeLocation(val properties: Locality? = null)
+
+@Serializable
+data class Locality(val city: String? = null, val state: String? = null) {
+    fun label(): String? = listOfNotNull(city, state).map(String::trim)
+        .filter(String::isNotEmpty).joinToString(", ").ifEmpty { null }
+}
 
 interface Nws {
     @GET("points/{coordinates}")
