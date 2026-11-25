@@ -1,6 +1,6 @@
 # Personal Weather
 
-Enter a US ZIP code to save it on the phone. **Today** shows the latest nearby observation and a 12-hour outlook. **Forecast** shows up to 48 hours and seven days of National Weather Service forecasts. Tap a day to read the full forecast. Open **Places** to manage saved ZIPs, choose the default place, or change temperature and wind units. The [v1 spec](docs/android-weather-app-spec.md) covers the remaining milestones.
+Enter a US ZIP code to save it on the phone. **Today** shows the latest nearby observation and a 12-hour outlook. **Forecast** shows up to 48 hours and seven days of National Weather Service forecasts. Tap a day to read the full forecast. **Radar** centers an OpenFreeMap street map on the saved ZIP and plays the past hour of published IEM reflectivity scans for the contiguous US. Open **Places** to manage saved ZIPs, choose the default place, or change temperature and wind units. The [v1 spec](docs/android-weather-app-spec.md) covers the remaining milestones.
 
 ## Build the debug APK
 
@@ -17,5 +17,7 @@ The debug package is written to `app/build/outputs/apk/debug/app-debug.apk` and 
 With the phone offline, save `02108` and `60601`. In **Places**, rename one, reorder them, and choose **Edit → Open first**. Close and reopen the app and check both ZIPs and the initial selection. Reconnect and verify that each place resolves its NWS forecast area. The app should complete the entire flow with device location disabled.
 
 With a saved place open, pull to refresh and compare the first 12 hours in Today and Forecast. Expand a day, then reopen the app offline and check that the weather and its original timestamps persist.
+
+Open **Radar**, pan or pinch to zoom, then tap **Recenter**. Tap **Play** and check that the local time advances in five-minute steps. Tap **Pause** to hold a scan. A status line identifies missing frames and unavailable tiles.
 
 The bundled lookup contains the GEOID, INTPTLAT, and INTPTLONG columns from the 2024 national ZCTA Gazetteer, sorted by the five-character GEOID. [US Census source archive](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip)

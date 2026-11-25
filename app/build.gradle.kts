@@ -13,8 +13,8 @@ android {
         applicationId = "com.mastergray.weather"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
         val contact = providers.gradleProperty("weatherContact").orElse("https://github.com/mastergray").get()
         buildConfigField("String", "NWS_CONTACT", "\"" + contact.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
     }
@@ -28,6 +28,7 @@ kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", file("schemas").absolutePath) }
 
 dependencies {
+    implementation("org.maplibre.gl:android-sdk:11.13.5")
     testImplementation("junit:junit:4.13.2")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3:1.3.2")

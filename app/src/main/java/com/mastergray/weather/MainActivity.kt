@@ -71,6 +71,8 @@ internal fun Command(label: String, modifier: Modifier = Modifier, enabled: Bool
     }
 }
 
+private enum class WeatherTab { Today, Forecast, Radar }
+
 @Composable
 private fun WeatherScreen(model: PlacesModel) {
     val data by model.state.collectAsStateWithLifecycle()
@@ -78,7 +80,7 @@ private fun WeatherScreen(model: PlacesModel) {
     val saving by model.saving.collectAsStateWithLifecycle()
     val metric by model.metric.collectAsStateWithLifecycle()
     val refreshStates by model.refreshStates.collectAsStateWithLifecycle()
-    var forecastTab by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(WeatherTab.Today) }
     val statuses by model.pointStatus.collectAsStateWithLifecycle()
     var manage by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = manage) { manage = false }
@@ -120,24 +122,29 @@ private fun WeatherScreen(model: PlacesModel) {
         } else {
             LaunchedEffect(place.zip, place.forecastUrl, place.hourlyUrl, place.stationsUrl) { model.refresh(place) }
             androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { model.refresh(place) }
-            val pager = rememberPagerState(initialPage = state.places.indexOf(place)) { state.places.size }
-            LaunchedEffect(place.zip, state.places.map { it.zip }) {
-                pager.scrollToPage(state.places.indexOf(place))
-            }
-            LaunchedEffect(pager) {
-                snapshotFlow { pager.settledPage }.collect { index ->
-                    val current = model.state.value
-                    current?.places?.getOrNull(index)?.let { model.select(it.zip) }
+            if (tab == WeatherTab.Radar) {
+                key(place.zip) { RadarPage(place, Modifier.weight(1f)) }
+            } else {
+                val pager = rememberPagerState(initialPage = state.places.indexOf(place)) { state.places.size }
+                LaunchedEffect(place.zip, state.places.map { it.zip }) {
+                    pager.scrollToPage(state.places.indexOf(place))
+                }
+                LaunchedEffect(pager) {
+                    snapshotFlow { pager.settledPage }.collect { index ->
+                        val current = model.state.value
+                        current?.places?.getOrNull(index)?.let { model.select(it.zip) }
+                    }
+                }
+                HorizontalPager(pager, modifier = Modifier.weight(1f), key = { state.places[it].zip }) { page ->
+                    val current = state.places[page]
+                    WeatherPage(current, tab == WeatherTab.Forecast, metric, model,
+                        refreshStates[current.zip] ?: WeatherRefresh(), statuses[current.zip])
                 }
             }
-            HorizontalPager(pager, modifier = Modifier.weight(1f), key = { state.places[it].zip }) { page ->
-                val current = state.places[page]
-                WeatherPage(current, forecastTab, metric, model,
-                    refreshStates[current.zip] ?: WeatherRefresh(), statuses[current.zip])
-            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Command("Today", Modifier.weight(1f), enabled = forecastTab) { forecastTab = false }
-                Command("Forecast", Modifier.weight(1f), enabled = !forecastTab) { forecastTab = true }
+                for (item in WeatherTab.entries) {
+                    Command(item.name, Modifier.weight(1f), enabled = tab != item) { tab = item }
+                }
                 Command("Places", Modifier.weight(1f)) { manage = true }
             }
         }
