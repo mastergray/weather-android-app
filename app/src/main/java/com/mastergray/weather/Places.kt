@@ -80,9 +80,11 @@ abstract class PlacesDao {
         county: String?, timeZone: String?, forecast: String, hourly: String, stations: String, locality: String?)
 }
 
-@Database(entities = [Place::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(entities = [Place::class, WeatherRecord::class], version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
 abstract class WeatherDatabase : RoomDatabase() {
     abstract fun places(): PlacesDao
+    abstract fun weather(): WeatherDao
 
     companion object {
         @Volatile private var instance: WeatherDatabase? = null

@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Command(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, action: () -> Unit) {
+internal fun Command(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, action: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val top = if (pressed) charcoal else Color.White
@@ -76,6 +76,9 @@ private fun WeatherScreen(model: PlacesModel) {
     val data by model.state.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
     val saving by model.saving.collectAsStateWithLifecycle()
+    val metric by model.metric.collectAsStateWithLifecycle()
+    val refreshStates by model.refreshStates.collectAsStateWithLifecycle()
+    var forecastTab by rememberSaveable { mutableStateOf(false) }
     val statuses by model.pointStatus.collectAsStateWithLifecycle()
     var manage by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = manage) { manage = false }
@@ -89,7 +92,13 @@ private fun WeatherScreen(model: PlacesModel) {
         if (manage || place == null) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (manage) Command("Done") { manage = false }
+                if (manage) {
+                    Command("Done") { manage = false }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Metric weather units", Modifier.weight(1f))
+                        Switch(checked = metric, onCheckedChange = model::setMetric)
+                    }
+                }
                 var input by rememberSaveable { mutableStateOf("") }
                 Text("Add a place", style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(input, { input = it.filter { ch -> ch in '0'..'9' }.take(5) },
@@ -109,6 +118,8 @@ private fun WeatherScreen(model: PlacesModel) {
                 }
             }
         } else {
+            LaunchedEffect(place.zip, place.forecastUrl, place.hourlyUrl, place.stationsUrl) { model.refresh(place) }
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { model.refresh(place) }
             val pager = rememberPagerState(initialPage = state.places.indexOf(place)) { state.places.size }
             LaunchedEffect(place.zip, state.places.map { it.zip }) {
                 pager.scrollToPage(state.places.indexOf(place))
@@ -121,25 +132,14 @@ private fun WeatherScreen(model: PlacesModel) {
             }
             HorizontalPager(pager, modifier = Modifier.weight(1f), key = { state.places[it].zip }) { page ->
                 val current = state.places[page]
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Today", style = MaterialTheme.typography.headlineMedium)
-                    Text(listOfNotNull(current.locality, "ZIP ${current.zip}").joinToString(" · "),
-                        style = MaterialTheme.typography.titleLarge)
-                    Text("National Weather Service", fontWeight = FontWeight.Bold)
-                    if (current.office != null) {
-                        Text("Forecast grid  ${current.office} · ${current.gridX}, ${current.gridY}")
-                        current.forecastZone?.let { Text("Forecast zone  ${it.substringAfterLast('/')}") }
-                        current.countyZone?.let { Text("County zone  ${it.substringAfterLast('/')}") }
-                        current.timeZone?.let { Text(it) }
-                    }
-                    if (current.office == null || current.locality == null) {
-                        Text(statuses[current.zip] ?: if (current.office == null) "Waiting for forecast area" else "City and state unavailable")
-                        Command("Retry lookup") { model.resolve(current) }
-                    }
-                }
+                WeatherPage(current, forecastTab, metric, model,
+                    refreshStates[current.zip] ?: WeatherRefresh(), statuses[current.zip])
             }
-            Command("Places", Modifier.fillMaxWidth()) { manage = true }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Command("Today", Modifier.weight(1f), enabled = forecastTab) { forecastTab = false }
+                Command("Forecast", Modifier.weight(1f), enabled = !forecastTab) { forecastTab = true }
+                Command("Places", Modifier.weight(1f)) { manage = true }
+            }
         }
     }
     message?.let { text ->

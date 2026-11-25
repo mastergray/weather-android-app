@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -29,8 +30,15 @@ data class PlacesState(
     val defaultZip: String?,
 )
 
+data class WeatherRefresh(val loading: Boolean = false, val failures: List<WeatherKind> = emptyList())
+
 class PlacesModel(app: Application) : AndroidViewModel(app) {
     private val dao = WeatherDatabase.open(app).places()
+    private val repository = WeatherRepository(WeatherDatabase.open(app).weather(), Nws.api)
+    val refreshStates = MutableStateFlow<Map<String, WeatherRefresh>>(emptyMap())
+    private val metricKey = booleanPreferencesKey("metric_units")
+    val metric = app.settings.data.map { it[metricKey] ?: false }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     private val lookup = ZipLookup(app)
     private val settings = app.settings
     private val selection = MutableStateFlow<String?>(null)
@@ -48,7 +56,10 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val networkListener = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            viewModelScope.launch { state.value?.places?.filter { it.office == null || it.locality == null }?.forEach(::resolve) }
+            viewModelScope.launch {
+                state.value?.places?.filter { it.office == null || it.locality == null }?.forEach(::resolve)
+                state.value?.selected?.let { refresh(it) }
+            }
         }
     }
 
@@ -61,6 +72,24 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
                 unresolved.filter { it.zip !in previous }.forEach(::resolve)
                 previous = unresolved.map { it.zip }.toSet()
             }
+        }
+    }
+
+    fun weather(zip: String) = repository.observe(zip)
+
+    fun setMetric(enabled: Boolean) = viewModelScope.launch { settings.edit { it[metricKey] = enabled } }
+
+    fun refresh(place: Place, force: Boolean = false) {
+        if (place.forecastUrl == null) {
+            if (force) resolve(place)
+            return
+        }
+        if (refreshStates.value[place.zip]?.loading == true) return
+        refreshStates.value += place.zip to WeatherRefresh(loading = true)
+        viewModelScope.launch {
+            val failures = repository.refresh(place, force)
+            refreshStates.value += place.zip to WeatherRefresh(failures = failures.map { it.kind })
+            if (failures.any { it.mappingExpired }) resolve(place)
         }
     }
 
