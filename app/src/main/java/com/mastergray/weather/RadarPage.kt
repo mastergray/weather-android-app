@@ -36,6 +36,20 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
     var checkedAt by remember { mutableStateOf(Instant.now()) }
     var retry by remember { mutableIntStateOf(0) }
     var recenter by remember { mutableIntStateOf(0) }
+    val pixel = remember(place.latitude, place.longitude) { radarPixel(place.latitude, place.longitude) }
+    val samples = remember(pixel) { mutableStateMapOf<Instant, Boolean>() }
+    var failedSample by remember(pixel) { mutableStateOf<Instant?>(null) }
+    LaunchedEffect(pixel, frame, retry, checkedAt) {
+        val selected = frame ?: return@LaunchedEffect
+        if (pixel == null || selected in samples) return@LaunchedEffect
+        failedSample = null
+        try {
+            samples[selected] = RadarTimeline.hasReturn(selected, pixel)
+            samples.keys.retainAll(frames.toSet())
+        } catch (e: IOException) {
+            failedSample = selected
+        }
+    }
     LaunchedEffect(owner, retry) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -87,15 +101,25 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
             mapStatus == MapStatus.Loading || frames.isEmpty() -> "Loading map and radar…"
             old -> "Latest available scan is over 15 minutes old."
             frames.size < 13 -> "${13 - frames.size} missing five-minute frames in the past hour."
-            else -> "Unshaded areas may have no radar coverage."
+            else -> null
         }
-        Text(status, style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        val sample = samples[frame]
+        val pointStatus = when {
+            pixel == null -> "Saved ZIP is outside this radar mosaic."
+            sample == true -> "Radar echo at ZIP ${place.zip}"
+            sample == false -> "No colored return at ZIP ${place.zip} · coverage can vary"
+            failedSample == frame && frame != null -> "ZIP radar reading unavailable"
+            else -> "Checking ZIP ${place.zip}…"
+        }
+        Text(status ?: pointStatus, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("dBZ", style = MaterialTheme.typography.labelMedium)
-            for ((dbz, color) in listOf(10 to 0xff4568a6, 20 to 0xff43d67e, 30 to 0xff0b840e,
-                40 to 0xffffe200, 50 to 0xfff80000, 60 to 0xffffeaff)) {
-                Box(Modifier.size(10.dp).background(Color(color)))
-                Text(dbz.toString(), style = MaterialTheme.typography.labelSmall)
+            for ((dbz, color) in listOf(-10 to 0xffcfd2b4, 0 to 0xff9098b4, 10 to 0xff4568a6, 20 to 0xff43d67e,
+                30 to 0xff0b840e, 40 to 0xffffe200, 50 to 0xfff80000, 60 to 0xffffeaff)) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().height(6.dp).background(Color(color)))
+                    Text(dbz.toString(), style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

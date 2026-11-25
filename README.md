@@ -18,6 +18,6 @@ With the phone offline, save `02108` and `60601`. In **Places**, rename one, reo
 
 With a saved place open, pull to refresh and compare the first 12 hours in Today and Forecast. Expand a day, then reopen the app offline and check that the weather and its original timestamps persist.
 
-Open **Radar**, pan or pinch to zoom, then tap **Recenter**. Tap **Play** and check that the local time advances in five-minute steps. Tap **Pause** to hold a scan. A status line identifies missing frames and unavailable tiles.
+Open **Radar**, pan or pinch to zoom, then tap **Recenter**. Tap **Play** and check that the local time advances in five-minute steps. Tap **Pause** to hold a scan. The status line reports whether the displayed scan has a colored return at the saved ZIP marker. If the scan or tile is unavailable, it shows that separately. Transparent pixels can also occur in coverage gaps.
 
 The bundled lookup contains the GEOID, INTPTLAT, and INTPTLONG columns from the 2024 national ZCTA Gazetteer, sorted by the five-character GEOID. [US Census source archive](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip)

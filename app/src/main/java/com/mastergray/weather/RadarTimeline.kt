@@ -1,5 +1,6 @@
 package com.mastergray.weather
 
+import android.graphics.BitmapFactory
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -15,15 +16,30 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.GET
 import retrofit2.http.Url
+import kotlin.math.PI
+import kotlin.math.asinh
+import kotlin.math.tan
 
 private val archiveDate = DateTimeFormatter.ofPattern("yyyy/MM/dd", Locale.US)
 private val frameStamp = DateTimeFormatter.ofPattern("yyyyMMddHHmm", Locale.US)
 private val frameLink = Regex("""href="n0q_([0-9]{12})\.png"""")
 private const val iem = "https://mesonet.agron.iastate.edu/"
 
-internal fun radarTileUrl(time: Instant): String {
+internal fun radarTileUrl(time: Instant, tile: String = "{z}/{x}/{y}"): String {
     val stamp = frameStamp.withZone(ZoneOffset.UTC).format(time)
-    return "${iem}c/tile.py/1.0.0/ridge::USCOMP-N0Q-$stamp/{z}/{x}/{y}.png"
+    return "${iem}c/tile.py/1.0.0/ridge::USCOMP-N0Q-$stamp/$tile.png"
+}
+
+// Sample the same XYZ mosaic as the overlay, at the saved ZIP's representative point.
+internal data class RadarPixel(val tile: String, val x: Int, val y: Int)
+
+internal fun radarPixel(latitude: Double, longitude: Double): RadarPixel? {
+    if (latitude !in 23.0..50.0 || longitude !in -126.0..-65.0) return null
+    val zoom = 8
+    val world = 256 * (1 shl zoom)
+    val x = ((longitude + 180) / 360 * world).toInt()
+    val y = ((1 - asinh(tan(Math.toRadians(latitude))) / PI) / 2 * world).toInt()
+    return RadarPixel("$zoom/${x / 256}/${y / 256}", x % 256, y % 256)
 }
 
 internal fun archiveFrames(index: String): List<Instant> = frameLink.findAll(index).mapNotNull {
@@ -37,20 +53,36 @@ internal fun radarHour(published: List<Instant>, now: Instant): List<Instant> {
 }
 
 private interface RadarArchive {
-    @GET suspend fun index(@Url path: String): Response<ResponseBody>
+    @GET suspend fun get(@Url path: String): Response<ResponseBody>
 }
 
 internal object RadarTimeline {
     private val api = Retrofit.Builder().baseUrl(iem).build().create(RadarArchive::class.java)
 
     private suspend fun published(day: LocalDate): List<Instant> {
-        val result = api.index("archive/data/${day.format(archiveDate)}/GIS/uscomp/?F=0&P=n0q_*.png")
+        val result = api.get("archive/data/${day.format(archiveDate)}/GIS/uscomp/?F=0&P=n0q_*.png")
         if (result.code() == 404) { result.errorBody()?.close(); return emptyList() }
         if (!result.isSuccessful) {
             result.errorBody()?.close()
             throw IOException("Radar index returned HTTP ${result.code()}")
         }
         return result.body()?.use { archiveFrames(it.string()) }.orEmpty()
+    }
+
+    suspend fun hasReturn(frame: Instant, pixel: RadarPixel): Boolean = withContext(Dispatchers.IO) {
+        val response = api.get(radarTileUrl(frame, pixel.tile))
+        if (!response.isSuccessful) {
+            response.errorBody()?.close()
+            throw IOException("ZIP radar tile returned HTTP ${response.code()}")
+        }
+        val bitmap = response.body()?.use { BitmapFactory.decodeStream(it.byteStream()) }
+            ?: throw IOException("Invalid ZIP radar tile")
+        try {
+            if (bitmap.width != 256 || bitmap.height != 256) throw IOException("Unexpected radar tile size")
+            bitmap.getPixel(pixel.x, pixel.y) ushr 24 != 0
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     suspend fun load(now: Instant): List<Instant> = withContext(Dispatchers.IO) {

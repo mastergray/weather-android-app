@@ -19,6 +19,12 @@ class RadarTimelineTest {
         assertEquals(listOf(-126f, 23f, -65f, 50f), radarTiles(Instant.EPOCH).bounds?.toList())
     }
 
+    @Test fun samplesTheSavedZipInTheSameXyzTileAsTheMap() {
+        assertEquals(RadarPixel("8/58/96", 78, 38), radarPixel(40.822012, -98.006221))
+        assertEquals(RadarPixel("8/58/96", 62, 105), radarPixel(40.542, -98.096))
+        assertEquals(null, radarPixel(61.22, -149.90))
+    }
+
     @Test fun missingImagesAreNotInvented() {
         assertEquals(emptyList<Instant>(), archiveFrames("""<a href="n0q_202611260005.wld">coordinates</a>"""))
     }
