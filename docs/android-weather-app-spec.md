@@ -29,7 +29,7 @@ Settings controls display units, alert notifications per place, and the backgrou
 
 ## Visual design
 
-Use one fixed retro desktop theme inspired by Windows 3.1 and Windows 95 across the app and home-screen widget. On Today, the saved place name sits in a blue title bar. Below it, the temperature is the largest item on a light gray panel. Give buttons square corners and beveled edges that appear pressed when tapped. Carry the title bar and temperature treatment into the widget so the place and reading are recognizable at a glance.
+Use one fixed Windows 95 theme across the app and home-screen widget. On Today, show the saved place name in white on a navy title bar. Below it, the temperature is the largest item on a light gray panel. Give buttons square corners and beveled edges that appear pressed when tapped. Carry the title bar and temperature treatment into the widget so the place and reading are recognizable at a glance.
 
 Keep forecast descriptions and alert instructions in a readable, scalable system font. Pair alert colors with the event name on screen and a labeled badge on the widget. Preserve Android touch target sizes even when the visible controls look compact.
 
@@ -95,9 +95,3 @@ Each milestone ends with a check on a USB-installed build.
 | 4. Notifications | Run the worker repeatedly against a new warning, a repeat, an update, and a cancellation. Verify one initial notification per affected enabled place, an in-place update, and dismissal. Check channel, tap destination, and the permission-denied path. |
 | 5. Radar | Center on each place, zoom, recenter, then play and pause the hour loop. Verify that streets and place labels remain readable, map credits are accessible, timestamps track the displayed frames, and a missing frame is identified. |
 | 6. Home-screen widget | Add the widget and compare its place, temperature, units, and observation time with Today. With notifications off, verify a new alert shows the badge and a successful empty alert check clears it. Change the default ZIP and verify the widget switches places. |
-
-## Decisions for discussion
-
-| Topic | Decision to make |
-| --- | --- |
-| Visual reference | Choose Windows 3.1 or Windows 95 as the primary reference for the fixed retro theme. |
