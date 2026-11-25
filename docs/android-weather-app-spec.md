@@ -27,7 +27,11 @@ The Places menu supports adding, renaming, dragging to reorder, swiping to delet
 
 Settings controls display units, alert notifications per place, and the background check interval. Times on the weather screens use the selected place’s time zone. Missing measurements display as unavailable. A value of zero remains a valid reading.
 
-Version 1 uses one fixed theme across all app screens, independent of the phone’s appearance setting.
+## Visual design
+
+Use one fixed retro desktop theme inspired by Windows 3.1 and Windows 95 across the app and home-screen widget. On Today, the saved place name sits in a blue title bar. Below it, the temperature is the largest item on a light gray panel. Give buttons square corners and beveled edges that appear pressed when tapped. Carry the title bar and temperature treatment into the widget so the place and reading are recognizable at a glance.
+
+Keep forecast descriptions and alert instructions in a readable, scalable system font. Pair alert colors with the event name on screen and a labeled badge on the widget. Preserve Android touch target sizes even when the visible controls look compact.
 
 ## Home-screen widget
 
@@ -96,4 +100,4 @@ Each milestone ends with a check on a USB-installed build.
 
 | Topic | Decision to make |
 | --- | --- |
-| Appearance | Choose light or dark for the fixed v1 theme. |
+| Visual reference | Choose Windows 3.1 or Windows 95 as the primary reference for the fixed retro theme. |
