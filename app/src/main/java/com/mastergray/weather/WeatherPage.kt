@@ -31,7 +31,8 @@ private val rule = Color(0xff808080)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: PlacesModel,
-                status: WeatherRefresh, pointStatus: String?) {
+                status: WeatherRefresh, pointStatus: String?, alertSnapshot: AlertSnapshot,
+                alertCheck: AlertCheck, openAlerts: () -> Unit) {
     val flow = remember(place.zip) { model.weather(place.zip) }
     val weather by flow.collectAsStateWithLifecycle(initialValue = PlaceWeather())
     val zone = remember(place.timeZone) {
@@ -40,7 +41,10 @@ fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: Plac
     val now by produceState(Instant.now(), place.zip) {
         while (true) { value = Instant.now(); kotlinx.coroutines.delay(60_000) }
     }
-    val retry = { model.refresh(place, force = true) }
+    val retry = {
+        model.refresh(place, force = true)
+        if (!forecastTab) model.refreshAlerts(place)
+    }
     var showArea by rememberSaveable(place.zip) { mutableStateOf(false) }
     PullToRefreshBox(isRefreshing = status.loading, onRefresh = retry, modifier = Modifier.fillMaxSize()) {
         key(forecastTab) {
@@ -49,6 +53,7 @@ fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: Plac
                 Text(listOfNotNull(place.locality, "ZIP ${place.zip}").joinToString(" · "),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
+                if (!forecastTab) TodayAlerts(alertSnapshot, alertCheck, zone, openAlerts)
                 if (place.office == null || place.locality == null) {
                     Text(pointStatus ?: "Looking up forecast area…")
                     Command("Retry lookup") { model.resolve(place) }

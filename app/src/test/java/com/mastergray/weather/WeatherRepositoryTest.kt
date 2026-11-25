@@ -24,6 +24,7 @@ class WeatherRepositoryTest {
         var dailyDown = false
         val stationsQueried = mutableListOf<String>()
         val api = object : Nws {
+            override suspend fun activeAlerts(coordinates: String): AlertCollection = error("Unexpected alert request")
             override suspend fun point(coordinates: String): PointResult = error("Point already resolved")
 
             override suspend fun forecast(url: String): ForecastResult {

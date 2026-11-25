@@ -38,7 +38,7 @@ data class Locality(val city: String? = null, val state: String? = null) {
 
 internal val weatherJson = Json { ignoreUnknownKeys = true }
 
-interface Nws {
+interface Nws : AlertFeed {
     @GET
     suspend fun forecast(@Url url: String): ForecastResult
 

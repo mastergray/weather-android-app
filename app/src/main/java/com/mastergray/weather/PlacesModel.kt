@@ -35,6 +35,8 @@ data class WeatherRefresh(val loading: Boolean = false, val failures: List<Weath
 class PlacesModel(app: Application) : AndroidViewModel(app) {
     private val dao = WeatherDatabase.open(app).places()
     private val repository = WeatherRepository(WeatherDatabase.open(app).weather(), Nws.api)
+    private val alertRepository = AlertRepository(WeatherDatabase.open(app).alerts(), Nws.api)
+    val alertChecks = MutableStateFlow<Map<String, AlertCheck>>(emptyMap())
     val refreshStates = MutableStateFlow<Map<String, WeatherRefresh>>(emptyMap())
     private val metricKey = booleanPreferencesKey("metric_units")
     val metric = app.settings.data.map { it[metricKey] ?: false }
@@ -58,7 +60,7 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
         override fun onAvailable(network: Network) {
             viewModelScope.launch {
                 state.value?.places?.filter { it.office == null || it.locality == null }?.forEach(::resolve)
-                state.value?.selected?.let { refresh(it) }
+                state.value?.selected?.let { refresh(it); refreshAlerts(it) }
             }
         }
     }
@@ -72,6 +74,17 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
                 unresolved.filter { it.zip !in previous }.forEach(::resolve)
                 previous = unresolved.map { it.zip }.toSet()
             }
+        }
+    }
+
+    fun alerts(zip: String) = alertRepository.observe(zip)
+
+    fun refreshAlerts(place: Place) {
+        if (alertChecks.value[place.zip] == AlertCheck.Checking) return
+        alertChecks.value += place.zip to AlertCheck.Checking
+        viewModelScope.launch {
+            val result = alertRepository.refresh(place)
+            alertChecks.value += place.zip to result
         }
     }
 

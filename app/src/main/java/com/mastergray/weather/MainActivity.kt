@@ -71,7 +71,7 @@ internal fun Command(label: String, modifier: Modifier = Modifier, enabled: Bool
     }
 }
 
-private enum class WeatherTab { Today, Forecast, Radar }
+private enum class WeatherTab { Today, Forecast, Radar, Alerts }
 
 @Composable
 private fun WeatherScreen(model: PlacesModel) {
@@ -79,6 +79,7 @@ private fun WeatherScreen(model: PlacesModel) {
     val message by model.message.collectAsStateWithLifecycle()
     val saving by model.saving.collectAsStateWithLifecycle()
     val metric by model.metric.collectAsStateWithLifecycle()
+    val alertChecks by model.alertChecks.collectAsStateWithLifecycle()
     val refreshStates by model.refreshStates.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(WeatherTab.Today) }
     val statuses by model.pointStatus.collectAsStateWithLifecycle()
@@ -88,9 +89,12 @@ private fun WeatherScreen(model: PlacesModel) {
     Column(Modifier.fillMaxSize().background(silver).safeDrawingPadding().imePadding().padding(8.dp)) {
         val state = data ?: return@Column
         val place = state.selected
-        Text(if (manage) "Saved places" else place?.name ?: "Personal Weather",
-            Modifier.fillMaxWidth().background(navy).padding(horizontal = 12.dp, vertical = 8.dp),
-            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Row(Modifier.fillMaxWidth().background(navy), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (manage) "Saved places" else place?.name ?: "Personal Weather",
+                Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            if (!manage && place != null) Command("Places") { manage = true }
+        }
         if (manage || place == null) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -121,6 +125,13 @@ private fun WeatherScreen(model: PlacesModel) {
             }
         } else {
             LaunchedEffect(place.zip, place.forecastUrl, place.hourlyUrl, place.stationsUrl) { model.refresh(place) }
+            if (tab == WeatherTab.Today || tab == WeatherTab.Alerts) {
+                key(place.zip, tab) {
+                    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                        model.refreshAlerts(place)
+                    }
+                }
+            }
             androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { model.refresh(place) }
             if (tab == WeatherTab.Radar) {
                 key(place.zip) { RadarPage(place, Modifier.weight(1f)) }
@@ -137,15 +148,24 @@ private fun WeatherScreen(model: PlacesModel) {
                 }
                 HorizontalPager(pager, modifier = Modifier.weight(1f), key = { state.places[it].zip }) { page ->
                     val current = state.places[page]
-                    WeatherPage(current, tab == WeatherTab.Forecast, metric, model,
-                        refreshStates[current.zip] ?: WeatherRefresh(), statuses[current.zip])
+                    val alerts = remember(current.zip) { model.alerts(current.zip) }
+                    val snapshot by alerts.collectAsStateWithLifecycle(initialValue = AlertSnapshot())
+                    val check = alertChecks[current.zip] ?: AlertCheck.Idle
+                    if (tab == WeatherTab.Alerts) {
+                        AlertsPage(current, snapshot, check) { model.refreshAlerts(current) }
+                    } else {
+                        WeatherPage(current, tab == WeatherTab.Forecast, metric, model,
+                            refreshStates[current.zip] ?: WeatherRefresh(), statuses[current.zip], snapshot, check) {
+                            model.select(current.zip)
+                            tab = WeatherTab.Alerts
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (item in WeatherTab.entries) {
                     Command(item.name, Modifier.weight(1f), enabled = tab != item) { tab = item }
                 }
-                Command("Places", Modifier.weight(1f)) { manage = true }
             }
         }
     }

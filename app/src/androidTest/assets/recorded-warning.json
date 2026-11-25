@@ -1,0 +1,21 @@
+{
+  "features": [
+    {
+      "properties": {
+        "id": "urn:oid:2.49.0.1.840.0.d015314d9a71405340968115ffef9bec5525de4f.001.1",
+        "status": "Actual",
+        "messageType": "Alert",
+        "event": "Severe Thunderstorm Warning",
+        "severity": "Severe",
+        "sent": "2026-11-22T16:34:00-06:00",
+        "expires": "2026-11-22T17:00:00-06:00",
+        "ends": "2026-11-22T17:00:00-06:00",
+        "headline": "Severe Thunderstorm Warning issued November 22 at 4:34PM CST until November 22 at 5:00PM CST by NWS Little Rock AR",
+        "areaDesc": "Bradley, AR",
+        "description": "SVRLZK\n\nThe National Weather Service in Little Rock has issued a\n\n* Severe Thunderstorm Warning for...\nNortheastern Bradley County in southeastern Arkansas...\n\n* Until 500 PM CST.\n\n* At 434 PM CST, a severe thunderstorm was located over Weeks, or\nnear Warren, moving east at 25 mph.\n\nHAZARD...60 mph wind gusts and quarter size hail.\n\nSOURCE...Radar indicated.\n\nIMPACT...Hail damage to vehicles is expected. Expect wind damage\nto roofs, siding, and trees.\n\n* Locations impacted include...\nWarren...                         Weeks...\nCarmel...                         McKinney...\nSumpter...",
+        "instruction": "For your protection move to an interior room on the lowest floor of a\nbuilding.",
+        "references": []
+      }
+    }
+  ]
+}

@@ -33,6 +33,7 @@ data class Place(
     val hourlyUrl: String? = null,
     val stationsUrl: String? = null,
     val locality: String? = null,
+    val lastAlertCheck: Long? = null,
 )
 
 @Dao
@@ -80,11 +81,12 @@ abstract class PlacesDao {
         county: String?, timeZone: String?, forecast: String, hourly: String, stations: String, locality: String?)
 }
 
-@Database(entities = [Place::class, WeatherRecord::class], version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
+@Database(entities = [Place::class, WeatherRecord::class, AlertRecord::class], version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
 abstract class WeatherDatabase : RoomDatabase() {
     abstract fun places(): PlacesDao
     abstract fun weather(): WeatherDao
+    abstract fun alerts(): AlertDao
 
     companion object {
         @Volatile private var instance: WeatherDatabase? = null
