@@ -6,6 +6,9 @@ import androidx.room.ForeignKey
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -65,7 +68,14 @@ class WeatherRepository(private val dao: WeatherDao, private val api: Nws) {
         )
     }
 
-    suspend fun refresh(place: Place, force: Boolean): List<RefreshFailure> = coroutineScope {
+    companion object {
+        private val refreshLocks = ConcurrentHashMap<String, Mutex>()
+    }
+
+    suspend fun refresh(place: Place, force: Boolean): List<RefreshFailure> =
+        refreshLocks.computeIfAbsent(place.zip) { Mutex() }.withLock { refreshWeather(place, force) }
+
+    private suspend fun refreshWeather(place: Place, force: Boolean): List<RefreshFailure> = coroutineScope {
         val cached = dao.records(place.zip).associateBy { it.kind }
         val cutoff = Instant.now().minus(Duration.ofMinutes(30)).toEpochMilli()
         WeatherKind.entries.filter { force || (cached[it]?.fetchedAt ?: 0) <= cutoff }.map { kind ->

@@ -21,8 +21,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private val Context.settings by preferencesDataStore("settings")
-private val defaultKey = stringPreferencesKey("default_zip")
+internal val Context.settings by preferencesDataStore("settings")
+internal val defaultKey = stringPreferencesKey("default_zip")
+internal val metricKey = booleanPreferencesKey("metric_units")
 private val useLastKey = booleanPreferencesKey("open_last_place")
 private val lastZipKey = stringPreferencesKey("last_zip")
 
@@ -41,7 +42,6 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
     private val alertRepository = AlertRepository(WeatherDatabase.open(app).alerts(), Nws.api)
     val alertChecks = MutableStateFlow<Map<String, AlertCheck>>(emptyMap())
     val refreshStates = MutableStateFlow<Map<String, WeatherRefresh>>(emptyMap())
-    private val metricKey = booleanPreferencesKey("metric_units")
     val metric = app.settings.data.map { it[metricKey] ?: false }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     private val lookup = ZipLookup(app)
@@ -73,6 +73,18 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
 
     init {
         connectivity.registerDefaultNetworkCallback(networkListener)
+        viewModelScope.launch {
+            var previousZip: String? = null
+            combine(dao.observe(), settings.data, refreshStates) { places, prefs, _ ->
+                places.find { it.zip == prefs[defaultKey] } ?: places.firstOrNull()
+            }.collect { place ->
+                if (WeatherWidget.installed(app)) {
+                    WeatherWidget.render(app)
+                    if (previousZip != place?.zip) WeatherWidget.refreshSoon(app)
+                }
+                previousZip = place?.zip
+            }
+        }
         viewModelScope.launch {
             var previous = emptySet<String>()
             dao.observe().collect { places ->
@@ -192,10 +204,7 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
             fun status(text: String) { pointStatus.value = pointStatus.value + (place.zip to text) }
             status("Looking up forecast area…")
             try {
-                val p = Nws.api.point("${place.latitude},${place.longitude}").properties
-                dao.cachePoint(place.zip, p.gridId, p.gridX, p.gridY, p.forecastZone, p.county,
-                    p.timeZone, p.forecast, p.forecastHourly, p.observationStations,
-                    p.relativeLocation?.properties?.label())
+                dao.resolvePoint(place)
                 pointStatus.value = pointStatus.value - place.zip
             } catch (e: CancellationException) {
                 throw e

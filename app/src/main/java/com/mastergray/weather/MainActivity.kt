@@ -1,5 +1,6 @@
 package com.mastergray.weather
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,13 +31,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 class MainActivity : ComponentActivity() {
     private val model: PlacesModel by viewModels()
 
+    private var widgetRequest by mutableStateOf<Pair<WidgetDestination, String?>?>(null)
+
+    private fun acceptWidgetIntent(intent: Intent) {
+        val dest = WidgetDestination.entries.find { intent.action == "com.mastergray.weather.widget.${it.name}" } ?: return
+        widgetRequest = dest to intent.data?.lastPathSegment
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        acceptWidgetIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) acceptWidgetIntent(intent)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = navy, surface = silver, background = silver,
                 onSurface = Color.Black, onBackground = Color.Black)) {
-                WeatherScreen(model, { moveTaskToBack(true) }, ::finish)
+                WeatherScreen(model, { moveTaskToBack(true) }, ::finish, widgetRequest) { widgetRequest = null }
             }
         }
     }
@@ -59,7 +73,8 @@ private fun WindowButton(label: String, glyph: String, action: () -> Unit) {
 }
 
 @Composable
-private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () -> Unit) {
+private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () -> Unit,
+                          request: Pair<WidgetDestination, String?>?, handled: () -> Unit) {
     val state = model.state.collectAsStateWithLifecycle().value ?: return
     val place = state.selected
     val metric by model.metric.collectAsStateWithLifecycle()
@@ -69,6 +84,17 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
     val message by model.message.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(WeatherTab.Today) }
     var dialog by rememberSaveable { mutableStateOf<LocationDialog?>(null) }
+    LaunchedEffect(request) {
+        val (dest, zip) = request ?: return@LaunchedEffect
+        state.places.find { it.zip == zip }?.let { model.select(it.zip) }
+        dialog = if (dest == WidgetDestination.Add && state.places.isEmpty()) LocationDialog.Add else null
+        tab = when (dest) {
+            WidgetDestination.Alerts -> WeatherTab.Alerts
+            WidgetDestination.Forecast -> WeatherTab.Forecast
+            else -> WeatherTab.Today
+        }
+        handled()
+    }
     var menu by remember { mutableStateOf(false) }
     var maximized by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize().background(desktop).safeDrawingPadding().imePadding()

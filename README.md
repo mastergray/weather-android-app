@@ -2,6 +2,10 @@
 
 Enter a US ZIP code to save it on the phone. **Today** shows the latest nearby observation and a 12-hour outlook. **Forecast** shows up to 48 hours and seven days of National Weather Service forecasts. Swipe the daily and hourly strips for later periods. Tap a day for the full forecast or an hour for rain chances. **Radar** centers an OpenFreeMap street map on the saved ZIP and plays the past hour of published IEM reflectivity scans for the contiguous US. Active NWS alerts appear on **Today**. Tap the banner or open **Alerts** for issue and expiry times, full text, and instructions. Open **Locations…** below the title bar to manage saved ZIPs, choose the default place, or change temperature and wind units. The [v1 spec](docs/android-weather-app-spec.md) covers the remaining milestones.
 
+## Home-screen widget
+
+In **Locations…**, tap **Add home-screen widget…** and confirm placement, or select RetroWeather '95 from the launcher's widget picker. The widget uses the default ZIP and the app's units. Tap the current reading for Today, a forecast cell for Forecast, or the alert strip for Alerts. The refresh button requests a new reading when the phone is online.
+
 ## Build the debug APK
 
 Use JDK 17 and an Android SDK with platform 36. Open this directory in Android Studio or run the wrapper from the project root.

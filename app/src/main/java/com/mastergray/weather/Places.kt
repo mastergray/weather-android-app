@@ -34,6 +34,7 @@ data class Place(
     val stationsUrl: String? = null,
     val locality: String? = null,
     val lastAlertCheck: Long? = null,
+    val lastAlertFailure: Long? = null,
 )
 
 @Dao
@@ -81,8 +82,16 @@ abstract class PlacesDao {
         county: String?, timeZone: String?, forecast: String, hourly: String, stations: String, locality: String?)
 }
 
-@Database(entities = [Place::class, WeatherRecord::class, AlertRecord::class], version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
+internal suspend fun PlacesDao.resolvePoint(place: Place): Place {
+    val p = Nws.api.point("${place.latitude},${place.longitude}").properties
+    val locality = p.relativeLocation?.properties?.label()
+    cachePoint(place.zip, p.gridId, p.gridX, p.gridY, p.forecastZone, p.county,
+        p.timeZone, p.forecast, p.forecastHourly, p.observationStations, locality)
+    return place.copy(forecastUrl = p.forecast, hourlyUrl = p.forecastHourly, stationsUrl = p.observationStations)
+}
+
+@Database(entities = [Place::class, WeatherRecord::class, AlertRecord::class], version = 5,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)])
 abstract class WeatherDatabase : RoomDatabase() {
     abstract fun places(): PlacesDao
     abstract fun weather(): WeatherDao

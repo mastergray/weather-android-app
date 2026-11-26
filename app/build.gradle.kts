@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 7
-        versionName = "0.4.2"
+        versionCode = 8
+        versionName = "0.5"
         val contact = providers.gradleProperty("weatherContact").orElse("https://github.com/mastergray").get()
         buildConfigField("String", "NWS_CONTACT", "\"" + contact.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
     }
@@ -29,6 +29,7 @@ kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", file("schemas").absolutePath) }
 
 dependencies {
+    implementation("androidx.work:work-runtime:2.10.1")
     implementation("org.maplibre.gl:android-sdk:11.13.5")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4:1.7.1")

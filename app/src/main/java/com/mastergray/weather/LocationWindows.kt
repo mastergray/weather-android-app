@@ -9,6 +9,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -113,6 +116,13 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(metric, onCheckedChange = model::setMetric)
                 Text("Metric weather units")
+            }
+            val context = LocalContext.current
+            val widgets = remember(context) { AppWidgetManager.getInstance(context) }
+            if (widgets.isRequestPinAppWidgetSupported) {
+                Command("Add home-screen widget…") {
+                    widgets.requestPinAppWidget(ComponentName(context, WeatherWidget::class.java), null, null)
+                }
             }
             Command("OK", Modifier.align(Alignment.End).widthIn(min = 72.dp)) { selected?.let { model.select(it.zip) }; dismiss() }
         }

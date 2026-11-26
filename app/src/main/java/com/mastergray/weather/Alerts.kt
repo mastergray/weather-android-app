@@ -17,6 +17,9 @@ import kotlinx.serialization.SerializationException
 import retrofit2.HttpException
 import retrofit2.http.GET
 import retrofit2.http.Query as HttpQuery
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.time.Instant
 import java.time.format.DateTimeParseException
@@ -68,8 +71,11 @@ abstract class AlertDao {
     @Query("SELECT * FROM location WHERE zip = :zip")
     abstract fun observe(zip: String): Flow<SavedAlerts?>
 
-    @Query("UPDATE location SET lastAlertCheck = :checked WHERE zip = :zip")
+    @Query("UPDATE location SET lastAlertCheck = :checked, lastAlertFailure = NULL WHERE zip = :zip")
     protected abstract suspend fun markChecked(zip: String, checked: Long): Int
+
+    @Query("UPDATE location SET lastAlertFailure = :failed WHERE zip = :zip")
+    abstract suspend fun markFailed(zip: String, failed: Long)
 
     @Query("DELETE FROM alert_seen WHERE zip = :zip")
     protected abstract suspend fun clear(zip: String)
@@ -121,19 +127,27 @@ class AlertRepository(private val dao: AlertDao, private val feed: AlertFeed,
         }
     }
 
-    suspend fun refresh(place: Place): AlertCheck {
+    companion object {
+        private val refreshLocks = ConcurrentHashMap<String, Mutex>()
+    }
+
+    suspend fun refresh(place: Place): AlertCheck = refreshLocks.computeIfAbsent(place.zip) { Mutex() }.withLock {
         val rows = try {
             feed.activeAlerts("${place.latitude},${place.longitude}").records(place.zip, now())
         } catch (e: IOException) {
-            return AlertCheck.Failed
+            null
         } catch (e: HttpException) {
-            return AlertCheck.Failed
+            null
         } catch (e: SerializationException) {
-            return AlertCheck.Failed
+            null
         } catch (e: DateTimeParseException) {
-            return AlertCheck.Failed
+            null
+        }
+        if (rows == null) {
+            dao.markFailed(place.zip, now())
+            return@withLock AlertCheck.Failed
         }
         dao.replace(place.zip, now(), rows)
-        return AlertCheck.Idle
+        AlertCheck.Idle
     }
 }
