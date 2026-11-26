@@ -156,7 +156,7 @@ private fun DayStrip(daily: Forecast, now: Instant, zone: ZoneId, metric: Boolea
                 val night = periods.firstOrNull { !it.isDaytime }
                 val period = day ?: periods.first()
                 val open = selected == date.toString()
-                Column(Modifier.width(width).bevel(open).clickable(role = Role.Button, onClickLabel = "Read full forecast") {
+                Column(Modifier.width(width).background(silver).bevel(open).clickable(role = Role.Button, onClickLabel = "Read full forecast") {
                     selected = if (open) null else date.toString()
                 }.padding(horizontal = 2.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(date.format(DateTimeFormatter.ofPattern("EEE", Locale.US)), fontWeight = FontWeight.Bold)
@@ -195,7 +195,7 @@ private fun HourStrip(hours: List<Period>, zone: ZoneId, metric: Boolean) {
         val cellWidth = ((maxWidth - arrowWidth * 2) / 6).coerceAtLeast(minCellWidth)
         LazyRow(Modifier.fillMaxWidth().padding(horizontal = arrowWidth), state = scroll) {
             items(hours, key = { it.startTime }) { p ->
-                Column(Modifier.width(cellWidth).bevel(selected == p.startTime).clickable(role = Role.Button) {
+                Column(Modifier.width(cellWidth).background(silver).bevel(selected == p.startTime).clickable(role = Role.Button) {
                     selected = p.startTime.takeUnless { it == selected }
                 }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(localTime(p.startTime, zone, "h a"), fontSize = 14.sp)
@@ -219,7 +219,7 @@ private fun HourStrip(hours: List<Period>, zone: ZoneId, metric: Boolean) {
 @Composable
 private fun HourArrow(modifier: Modifier, forward: Boolean, enabled: Boolean, action: () -> Unit) {
     val label = if (forward) "Next hour" else "Previous hour"
-    Box(modifier.bevel().semantics { contentDescription = label }
+    Box(modifier.background(silver).bevel().semantics { contentDescription = label }
         .clickable(enabled = enabled, role = Role.Button, onClick = action),
         contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(7.dp, 12.dp)) {
@@ -245,7 +245,7 @@ private fun ConditionGlyph(period: Period) {
 
 @Composable
 internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().bevel(inset = true).padding(2.dp),
+    Column(Modifier.fillMaxWidth().background(Color.White).bevel(inset = true).padding(2.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Caption(title)
         content()
@@ -263,7 +263,7 @@ private fun ForecastTime(forecast: Forecast, zone: ZoneId, now: Instant) {
     val expired = forecast.periods.lastOrNull()?.let { Instant.parse(it.endTime) <= now } == true
     val prefix = if (expired) "Expired forecast · Issued" else "Issued"
     Text("$prefix ${localTime(forecast.updateTime, zone, "EEE, MMM d · h:mm a z")}",
-        Modifier.padding(horizontal = 5.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall)
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
 }
 
 private fun percent(m: Measurement?): String = m?.value?.let { "${it.roundToInt()}%" } ?: "—"
