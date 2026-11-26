@@ -24,3 +24,6 @@ local.properties
 *.apk
 *.aab
 .kotlin/
+
+# Local design references and source notes
+/res/
