@@ -136,7 +136,7 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.weight(1f, fill = false)) {
+                        Box(Modifier.weight(1f)) {
                             Command(place.displayLabel() + "  ▾") { menu = true }
                             DropdownMenu(menu, onDismissRequest = { menu = false }, modifier = Modifier.background(silver).bevel()) {
                                 for (saved in state.places) DropdownMenuItem(text = { Text(saved.displayLabel()) },
