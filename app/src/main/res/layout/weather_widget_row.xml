@@ -27,7 +27,7 @@
                 android:scaleType="fitCenter" android:visibility="invisible" />
             <TextView android:id="@id/widget_temp" style="@style/WidgetLine" android:layout_width="wrap_content"
                 android:paddingEnd="4dp" android:textStyle="bold" />
-            <LinearLayout android:id="@id/widget_days" android:layout_width="0dp" android:layout_weight="1"
+            <LinearLayout android:id="@id/widget_days" android:orientation="horizontal" android:layout_width="0dp" android:layout_weight="1"
                 android:layout_height="match_parent" android:baselineAligned="false" android:gravity="center" />
         </LinearLayout>
         <include layout="@layout/weather_widget_controls" android:layout_width="match_parent"
