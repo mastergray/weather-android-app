@@ -18,7 +18,7 @@ Manually entered ZIP codes are the only source of location. Forecasts, radar, an
 
 Today and Saved places show the nearby city and state returned by NWS for the ZIP’s representative point. Cache this label for offline use and keep any user-assigned place name.
 
-The Places menu supports adding, renaming, dragging to reorder, swiping to delete, and choosing which place opens first. Launch on that place’s Today tab unless the user selects **Use last location on startup**. If it is deleted, open the first remaining place in the saved order. Deleting the last place returns to **Add a place**. Swiping between places keeps the selected tab. Show a red button beside the selected place when it has active alerts. Its count opens Alerts for that ZIP. Provide a place picker so switching is also possible while interacting with the radar map or hourly strip.
+In **Locations…**, add or delete a ZIP, reorder the list, or highlight a saved ZIP and tap **Set default**. Launch on the default place’s Today tab. If it is deleted, open the first remaining place in the saved order. Deleting the last place returns to **Add a place**. The location dropdown switches the displayed ZIP and keeps the selected tab. Adding a second ZIP or changing the default keeps the current place on screen. Show a red button beside the selected place when it has active alerts. Its count opens Alerts for that ZIP. Horizontal gestures within forecast strips scroll the forecast, and gestures on the radar map move the map.
 
 | Tab | What the user sees and can do |
 | --- | --- |
@@ -27,11 +27,11 @@ The Places menu supports adding, renaming, dragging to reorder, swiping to delet
 | Radar | Open a map centered on the selected place. Show the latest available frame, its valid time, a reflectivity legend, and attribution. Support pinch to zoom, recenter, and play/pause and scrubbing across published scans in the past hour. Scrubbing pauses playback at the selected scan. Label gaps or unavailable coverage so a missing image cannot be mistaken for clear skies. |
 | Alerts | Show active alerts covering the place’s representative point, most severe first. Each entry gives the event, issue and expiry times, full text, and any NWS instructions. Show the last successful check time, including when the result contains zero alerts. |
 
-Settings control the app-wide radar source, display units, alert notifications per place, and the background check interval. Times on the weather screens use the selected place’s time zone. Missing measurements display as unavailable. A value of zero remains a valid reading.
+The **Options** menu provides the app-wide radar source, display units, and home-screen widget setup. Notification settings control alerts per place and the background check interval. Times on the weather screens use the selected place’s time zone. Missing measurements display as unavailable. A value of zero remains a valid reading.
 
 ## Visual design
 
-Use one fixed Windows 95 theme across the app and home-screen widget. Use a teal desktop around a beveled silver window with a navy RetroWeather '95 title bar. Below the Locations menu, show the saved place picker, current weather icon and temperature, high and low, humidity, and wind. Put the four tabs above the content panel. Forecast uses horizontally scrollable day and hour cells with pixel weather icons. A tap opens the period details. Use matching Windows-style dialogs to add and manage saved ZIPs. Give buttons square corners and beveled edges that appear pressed when tapped. Carry the title bar and temperature treatment into the widget so the place and reading are recognizable at a glance.
+Use one fixed Windows 95 theme across the app and home-screen widget. Use a teal desktop around a beveled silver window with a navy RetroWeather '95 title bar. Lock the app to portrait. Below the Locations and Options menus, show the saved place picker, current weather icon and temperature, high and low, humidity, and wind. Bold the four measurement labels and use regular weight for their values. Put the four tabs above the content panel. Forecast uses horizontally scrollable day and hour cells with pixel weather icons. A tap opens the period details. Use matching Windows-style dialogs to add and manage saved ZIPs. Give buttons square corners and beveled edges that appear pressed when tapped. Carry the title bar and temperature treatment into the widget so the place and reading are recognizable at a glance.
 
 Keep forecast descriptions and alert instructions in a readable, scalable system font. Pair alert colors with the event name on screen and a labeled badge on the widget. Preserve Android touch target sizes even when the visible controls look compact.
 
@@ -50,7 +50,7 @@ While the widget is installed, include its place in scheduled alert checks and r
 | Hourly and seven-day forecasts | Follow the forecast URLs from the point response. Preserve period start/end times, precipitation probabilities, and NWS wording. |
 | Active alerts | Request `/alerts/active?point={lat},{lon}` as GeoJSON. Both the screens and the background worker use this point query. |
 | Base map | Use OpenFreeMap’s public vector tiles in MapLibre for streets and place labels beneath the radar. Keep the map’s attribution control accessible so users can see the OpenMapTiles and OpenStreetMap credits. [OpenFreeMap attribution](https://openfreemap.org/#attribution) |
-| Radar | Overlay Iowa Environmental Mesonet NEXRAD reflectivity tiles on the base map. IEM documents the latest mosaic as `ridge::USCOMP-N0Q-0` and archived frames as `ridge::USCOMP-N0Q-YYYYMMDDHHMI` using UTC. Use Mesonet by default. Users can also select NOAA’s contiguous-US, quality-controlled base reflectivity mosaic in **Locations…**. Fetch the scan times advertised by the layer and use the same timestamp for the map and ZIP marker reading. [NOAA radar services](https://opengeo.ncep.noaa.gov/geoserver/www/index.html) |
+| Radar | Overlay Iowa Environmental Mesonet NEXRAD reflectivity tiles on the base map. IEM documents the latest mosaic as `ridge::USCOMP-N0Q-0` and archived frames as `ridge::USCOMP-N0Q-YYYYMMDDHHMI` using UTC. Use Mesonet by default. Users can also select NOAA’s contiguous-US, quality-controlled base reflectivity mosaic in **Options**. Fetch the scan times advertised by the layer and use the same timestamp for the map and ZIP marker reading. [NOAA radar services](https://opengeo.ncep.noaa.gov/geoserver/www/index.html) |
 
 Send a descriptive `User-Agent` with the app name and a maintainer contact email on every NWS request. Use the point and station metadata to discover endpoints. [NWS API](https://www.weather.gov/documentation/services-web-api) · [IEM tile services](https://mesonet.agron.iastate.edu/ogc/)
 
@@ -83,7 +83,7 @@ The screens observe saved data through repositories. The foreground refresh and 
 | Bundled `zcta` lookup | Read-only ZIP, latitude, and longitude from a dated Census Gazetteer release. |
 | DataStore | Display units, default place ID, and alert check interval. |
 
-Deleting a place removes its forecast and alert records and dismisses its notifications. Reordering or renaming a place preserves its records and notification preferences.
+Deleting a place removes its forecast and alert records and dismisses its notifications. Reordering a place preserves its records and notification preferences.
 
 ## Build milestones and acceptance
 
@@ -91,7 +91,7 @@ Each milestone ends with a check on a USB-installed build.
 
 | Milestone | Acceptance check |
 | --- | --- |
-| 1. Places | With device location off and the phone offline, enter two supported ZIPs, including one with a leading zero. Rename and reorder them, choose the second as default, then close and reopen the app. Verify both ZIPs persist exactly as entered, the default opens, and no location permission prompt appears. Reconnect and verify the selected ZIP’s grid and zones resolve. |
+| 1. Places | With device location off and the phone offline, enter two supported ZIPs, including one with a leading zero. Reorder them, choose the second as default, then close and reopen the app. Verify both ZIPs persist exactly as entered, the default opens, and no location permission prompt appears. Reconnect and verify the selected ZIP’s grid and zones resolve. |
 | 2. Conditions and forecasts | Compare Today’s 12-hour strip with Forecast’s first 12 hours. Expand a day for its written forecast. Refresh, switch to airplane mode, and reopen the app. The saved weather and its original timestamps remain visible. |
 | 3. Radar | Center on each place, zoom, recenter, then play and pause the hour loop. Verify that streets and place labels remain readable, map credits are accessible, timestamps track the displayed frames, and a missing frame is identified. |
 | 4. In-app alerts | Using a known alert response, verify banner, severity order, full text, and expiry for the matching place. A successful empty response clears the banner. A network failure shows the last check time and the refresh failure. |

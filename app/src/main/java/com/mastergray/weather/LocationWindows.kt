@@ -11,9 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -24,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import kotlin.math.abs
 
-internal enum class LocationDialog { Manage, Add, Edit, Remove }
+internal enum class LocationDialog { Manage, Add, Remove }
 
 @Composable
 internal fun ClassicDialog(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -59,7 +56,7 @@ private fun Field(value: String, change: (String) -> Unit, label: String, numeri
 }
 
 @Composable
-internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: PlacesModel, metric: Boolean,
+internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: PlacesModel,
                              navigate: (LocationDialog) -> Unit, dismiss: () -> Unit) {
     var selectedZip by rememberSaveable { mutableStateOf(state.selected?.zip) }
     val selected = state.places.find { it.zip == selectedZip } ?: state.selected
@@ -106,41 +103,15 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
                 }
                 Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Command("Add…", Modifier.fillMaxWidth()) { navigate(LocationDialog.Add) }
-                    Command("Edit…", Modifier.fillMaxWidth(), enabled = selected != null) { navigate(LocationDialog.Edit) }
+                    Command("Set default", Modifier.fillMaxWidth(), enabled = selected != null && selected.zip != state.defaultZip) {
+                        selected?.let { model.makeDefault(it.zip) }
+                    }
                     Command("Remove", Modifier.fillMaxWidth(), enabled = selected != null) { navigate(LocationDialog.Remove) }
                     Command("Move up", Modifier.fillMaxWidth(), enabled = index > 0) { selected?.let { model.move(it.zip, -1) } }
                     Command("Move down", Modifier.fillMaxWidth(), enabled = index >= 0 && index < state.places.lastIndex) { selected?.let { model.move(it.zip, 1) } }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(state.useLast, onCheckedChange = model::useLastPlace)
-                Text("Use last location on startup")
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(metric, onCheckedChange = model::setMetric)
-                Text("Metric weather units")
-            }
-            var sourceMenu by remember { mutableStateOf(false) }
-            Box {
-                Command("Radar source: ${state.radarSource.label}  ▾") { sourceMenu = true }
-                DropdownMenu(sourceMenu, onDismissRequest = { sourceMenu = false },
-                    modifier = Modifier.background(silver).bevel()) {
-                    RadarSource.entries.forEach { source ->
-                        DropdownMenuItem(text = { Text(source.label) }, onClick = {
-                            sourceMenu = false
-                            model.setRadarSource(source)
-                        })
-                    }
-                }
-            }
-            val context = LocalContext.current
-            val widgets = remember(context) { AppWidgetManager.getInstance(context) }
-            if (widgets.isRequestPinAppWidgetSupported) {
-                Command("Add home-screen widget…") {
-                    widgets.requestPinAppWidget(ComponentName(context, WeatherWidget::class.java), null, null)
-                }
-            }
-            Command("OK", Modifier.align(Alignment.End).widthIn(min = 72.dp)) { selected?.let { model.select(it.zip) }; dismiss() }
+            Command("OK", Modifier.align(Alignment.End).widthIn(min = 72.dp), action = dismiss)
         }
         LocationDialog.Add -> {
             var zip by rememberSaveable { mutableStateOf("") }
@@ -152,7 +123,6 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
             val saving by model.saving.collectAsState()
             LaunchedEffect(submitted, state.places, saving) {
                 if (!saving && submitted != null && state.places.any { it.zip == submitted }) {
-                    selectedZip = submitted
                     dismiss()
                 }
             }
@@ -190,22 +160,6 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
                         preview = "Looking up ZIP…"
                         lookupZip = zip
                     }
-                }
-            }
-        }
-        LocationDialog.Edit -> selected?.let { place ->
-            var name by rememberSaveable(place.zip) { mutableStateOf(place.name.takeUnless { it == place.zip }.orEmpty()) }
-            var preferred by rememberSaveable(place.zip) { mutableStateOf(place.zip == state.defaultZip) }
-            ClassicDialog("Edit Location", back) {
-                Text("ZIP code  ${place.zip}")
-                Field(name, { name = it }, "Display name (optional)")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(preferred, enabled = place.zip != state.defaultZip, onCheckedChange = { preferred = it })
-                    Text("Use as default location")
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Command("OK") { model.rename(place.zip, name); if (preferred) model.makeDefault(place.zip); back() }
-                    Command("Cancel", action = back)
                 }
             }
         }

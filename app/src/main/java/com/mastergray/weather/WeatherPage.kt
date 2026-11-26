@@ -15,6 +15,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,9 +61,13 @@ internal fun WeatherSummary(place: Place, weather: PlaceWeather, metric: Boolean
         }
         Spacer(Modifier.width(1.dp).height(60.dp).background(Color.Gray))
         Column(Modifier.widthIn(max = 131.dp).padding(start = 6.dp)) {
-            for (line in listOf("High  ${high?.degrees(metric) ?: "—"}", "Low  ${low?.degrees(metric) ?: "—"}",
-                "Humidity  ${percent(obs?.relativeHumidity)}", "Wind  ${obs?.wind(metric) ?: "—"}")) {
-                Text(line, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+            for ((label, value) in listOf("High" to high?.degrees(metric), "Low" to low?.degrees(metric),
+                "Humidity" to percent(obs?.relativeHumidity), "Wind" to obs?.wind(metric))) {
+                Text(buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(label) }
+                    append("  ")
+                    append(value ?: "—")
+                }, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal)
             }
         }
     }

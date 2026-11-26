@@ -1,5 +1,7 @@
 package com.mastergray.weather
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,8 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
@@ -18,11 +18,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import kotlinx.coroutines.flow.first
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -114,9 +114,10 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
                     if (maximized) "▣" else "□") { maximized = !maximized }
                 WindowButton("Close window", "×", close)
             }
-            if (!compact) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Locations…", Modifier.clickable(role = Role.Button) { dialog = LocationDialog.Manage }
                     .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 10.dp))
+                OptionsMenu(state.radarSource, metric, model)
             }
             Column(Modifier.fillMaxSize().bevel(inset = true).padding(6.dp)) {
                 if (place == null) {
@@ -181,40 +182,54 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
                     }
                     Box(Modifier.fillMaxSize().bevel().padding(4.dp)) {
                         if (tab == WeatherTab.Radar) key(place.zip, state.radarSource) { RadarPage(place, state.radarSource, Modifier.fillMaxSize()) }
-                        else {
-                            val pager = rememberPagerState(initialPage = state.places.indexOf(place)) { state.places.size }
-                            LaunchedEffect(place.zip, state.places.map { it.zip }) {
-                                pager.scrollToPage(state.places.indexOf(place))
-                            }
-                            LaunchedEffect(pager) {
-                                snapshotFlow { pager.isScrollInProgress }.collect { moving ->
-                                    if (moving) {
-                                        snapshotFlow { pager.isScrollInProgress }.first { !it }
-                                        model.state.value?.places?.getOrNull(pager.settledPage)?.let { model.select(it.zip) }
-                                    }
-                                }
-                            }
-                            HorizontalPager(pager, modifier = Modifier.fillMaxSize(), key = { state.places[it].zip }) { page ->
-                                val current = state.places[page]
-                                val snapshot by remember(current.zip) { model.alerts(current.zip) }
-                                    .collectAsStateWithLifecycle(initialValue = AlertSnapshot())
-                                val check = checks[current.zip] ?: AlertCheck.Idle
-                                if (tab == WeatherTab.Alerts) AlertsPage(current, snapshot, check) { model.refreshAlerts(current) }
-                                else WeatherPage(current, tab == WeatherTab.Forecast, metric, model,
-                                    refreshes[current.zip] ?: WeatherRefresh(), statuses[current.zip], snapshot, check,
-                                    showSummary = !summaryVisible) { model.select(current.zip); tab = WeatherTab.Alerts }
-                            }
+                        else key(place.zip) {
+                            val snapshot by remember(place.zip) { model.alerts(place.zip) }
+                                .collectAsStateWithLifecycle(initialValue = AlertSnapshot())
+                            val check = checks[place.zip] ?: AlertCheck.Idle
+                            if (tab == WeatherTab.Alerts) AlertsPage(place, snapshot, check) { model.refreshAlerts(place) }
+                            else WeatherPage(place, tab == WeatherTab.Forecast, metric, model,
+                                refreshes[place.zip] ?: WeatherRefresh(), statuses[place.zip], snapshot, check,
+                                showSummary = !summaryVisible) { tab = WeatherTab.Alerts }
                         }
                     }
                 }
             }
         }
     }
-    if (dialog != null) LocationsWindow(dialog!!, state, model, metric, { dialog = it }, { dialog = null })
+    if (dialog != null) LocationsWindow(dialog!!, state, model, { dialog = it }, { dialog = null })
     message?.let {
         ClassicDialog(stringResource(R.string.app_name), { model.message.value = null }) {
             Text(it)
             Command("OK") { model.message.value = null }
+        }
+    }
+}
+
+@Composable
+private fun OptionsMenu(source: RadarSource, metric: Boolean, model: PlacesModel) {
+    var open by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val widgets = remember(context) { AppWidgetManager.getInstance(context) }
+    Box {
+        Text("Options", Modifier.clickable(role = Role.Button) { open = true }
+            .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 10.dp))
+        DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.background(silver).bevel()) {
+            Text("Radar source", Modifier.padding(horizontal = 12.dp), fontWeight = FontWeight.Bold)
+            RadarSource.entries.forEach { option ->
+                DropdownMenuItem(text = { Text(option.label) },
+                    leadingIcon = { RadioButton(selected = option == source, onClick = null) },
+                    onClick = { model.setRadarSource(option); open = false })
+            }
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Metric weather units") },
+                leadingIcon = { Checkbox(checked = metric, onCheckedChange = null) },
+                onClick = { model.setMetric(!metric); open = false })
+            if (widgets.isRequestPinAppWidgetSupported) {
+                DropdownMenuItem(text = { Text("Add home-screen widget…") }, onClick = {
+                    open = false
+                    widgets.requestPinAppWidget(ComponentName(context, WeatherWidget::class.java), null, null)
+                })
+            }
         }
     }
 }

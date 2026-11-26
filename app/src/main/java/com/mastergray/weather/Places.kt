@@ -48,9 +48,6 @@ abstract class PlacesDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insert(place: Place): Long
 
-    @Query("UPDATE location SET name = :name WHERE zip = :zip")
-    abstract suspend fun rename(zip: String, name: String)
-
     @Query("DELETE FROM location WHERE zip = :zip")
     abstract suspend fun delete(zip: String)
 
