@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 10
-        versionName = "0.5.2"
+        versionCode = 11
+        versionName = "0.5.3"
         val contact = providers.gradleProperty("weatherContact").orElse("https://github.com/mastergray").get()
         buildConfigField("String", "NWS_CONTACT", "\"" + contact.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
     }
