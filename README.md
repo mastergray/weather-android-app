@@ -22,7 +22,7 @@ With the phone offline, save `02108` and `60601`. In **Locations…**, rename on
 
 With a saved place open, pull to refresh and compare the first 12 hours in Today and Forecast. Expand a day, then reopen the app offline and check that the weather and its original timestamps persist.
 
-Open **Radar**, pan or pinch to zoom, then tap **Recenter**. Tap **Play** and check that the local time advances through published scans. Drag the scrub bar to pause at a specific scan, then tap **Play** to resume. The status line reports whether the displayed scan has a colored return at the saved ZIP marker. If the scan or tile is unavailable, it shows that separately. Transparent pixels can also occur in coverage gaps.
+Open **Radar**. A spinner appears while the scan loads. Play, the scrub bar, and Recenter become available when the map displays the scan. After a 20-second wait or a load failure, tap **Retry**. Pan or pinch to zoom, then tap **Recenter**. Tap **Play** and check that the local time advances through published scans. Drag the scrub bar to pause at a specific scan, then tap **Play** to resume. The status line reports whether the displayed scan has a colored return at the saved ZIP marker. If the scan or tile is unavailable, it shows that separately. Transparent pixels can also occur in coverage gaps.
 
 Open **Alerts** and check the last successful lookup time. A failed refresh marks current status unknown and retains the last successful result.
 

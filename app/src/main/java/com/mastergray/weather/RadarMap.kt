@@ -28,7 +28,7 @@ import org.maplibre.android.style.sources.TileSet
 import org.maplibre.android.tile.TileOperation
 import org.maplibre.geojson.Point
 
-internal enum class MapStatus { Loading, Ready, MissingTiles, OutsideCoverage, BaseError }
+internal enum class MapStatus { Loading, Ready, TimedOut, MissingTiles, OutsideCoverage, BaseError }
 
 internal fun radarTiles(frame: Instant, source: RadarSource = RadarSource.Mesonet) = TileSet("2.2.0", radarTileUrl(frame, source)).apply {
     maxZoom = 9f

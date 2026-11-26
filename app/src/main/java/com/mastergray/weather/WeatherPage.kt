@@ -60,7 +60,7 @@ internal fun WeatherSummary(place: Place, weather: PlaceWeather, metric: Boolean
         Column(Modifier.widthIn(max = 131.dp).padding(start = 6.dp)) {
             for (line in listOf("High  ${high?.degrees(metric) ?: "—"}", "Low  ${low?.degrees(metric) ?: "—"}",
                 "Humidity  ${percent(obs?.relativeHumidity)}", "Wind  ${obs?.wind(metric) ?: "—"}")) {
-                Text(line, fontSize = 13.sp, lineHeight = 16.sp)
+                Text(line, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.res.painterResource
@@ -30,6 +31,17 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 
+internal enum class RadarControls { Waiting, Available, Retry }
+
+internal fun radarControls(status: MapStatus, hasFrame: Boolean, feedError: Boolean): RadarControls = when (status) {
+    MapStatus.Ready, MapStatus.Loading -> when {
+        !hasFrame && feedError -> RadarControls.Retry
+        hasFrame && status == MapStatus.Ready -> RadarControls.Available
+        else -> RadarControls.Waiting
+    }
+    MapStatus.BaseError, MapStatus.MissingTiles, MapStatus.TimedOut, MapStatus.OutsideCoverage -> RadarControls.Retry
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RadarPage(place: Place, source: RadarSource, modifier: Modifier = Modifier) {
@@ -47,6 +59,13 @@ internal fun RadarPage(place: Place, source: RadarSource, modifier: Modifier = M
     var checkedAt by remember { mutableStateOf(Instant.now()) }
     var retry by remember { mutableIntStateOf(0) }
     var recenter by remember { mutableIntStateOf(0) }
+    val controls = radarControls(mapStatus, frame != null, feedError)
+    fun selectFrame(selected: Instant?) {
+        if (frame != selected) {
+            mapStatus = MapStatus.Loading
+            frame = selected
+        }
+    }
     val pixel = remember(place.latitude, place.longitude) { radarPixel(place.latitude, place.longitude) }
     val samples = remember(pixel) { mutableStateMapOf<Instant, Boolean>() }
     var failedSample by remember(pixel) { mutableStateOf<Instant?>(null) }
@@ -67,7 +86,7 @@ internal fun RadarPage(place: Place, source: RadarSource, modifier: Modifier = M
                 checkedAt = Instant.now()
                 try {
                     val updated = RadarTimeline.load(checkedAt, source)
-                    if (frame !in updated || (followNewest && !playing)) frame = updated.lastOrNull()
+                    if (frame !in updated || (followNewest && !playing)) selectFrame(updated.lastOrNull())
                     frames = updated
                     feedError = updated.isEmpty()
                     if (updated.size < 2) playing = false
@@ -78,18 +97,19 @@ internal fun RadarPage(place: Place, source: RadarSource, modifier: Modifier = M
             }
         }
     }
-    LaunchedEffect(frame, mapStatus, retry) {
-        if (mapStatus == MapStatus.Loading) {
+    LaunchedEffect(controls, retry) {
+        if (controls == RadarControls.Waiting) {
             delay(20_000)
-            if (mapStatus == MapStatus.Loading) mapStatus = MapStatus.MissingTiles
+            mapStatus = MapStatus.TimedOut
+        } else if (controls == RadarControls.Retry) {
+            playing = false
         }
     }
-    LaunchedEffect(owner, playing, frame, mapStatus, frames) {
-        if (playing && frames.isNotEmpty() && mapStatus != MapStatus.Loading) {
+    LaunchedEffect(owner, playing, frame, controls, frames) {
+        if (playing && frames.size > 1 && controls == RadarControls.Available) {
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                delay(if (frame == frames.last() || mapStatus != MapStatus.Ready) 1500 else 850)
-                mapStatus = MapStatus.Loading
-                frame = frames[(frames.indexOf(frame) + 1) % frames.size]
+                delay(if (frame == frames.last()) 1500 else 850)
+                selectFrame(frames[(frames.indexOf(frame) + 1) % frames.size])
             }
         }
     }
@@ -104,10 +124,11 @@ internal fun RadarPage(place: Place, source: RadarSource, modifier: Modifier = M
         val status = when {
             mapStatus == MapStatus.BaseError -> "Base map unavailable."
             mapStatus == MapStatus.OutsideCoverage -> "Outside the contiguous US radar area."
+            mapStatus == MapStatus.TimedOut -> "Radar imagery timed out."
             feedError && frames.isEmpty() -> "Radar imagery unavailable."
-            feedError -> "Couldn’t refresh the radar times."
             mapStatus == MapStatus.MissingTiles -> "Map or radar tiles unavailable for this view."
-            mapStatus == MapStatus.Loading || frames.isEmpty() -> "Loading map and radar…"
+            controls == RadarControls.Waiting -> "Loading radar imagery…"
+            feedError -> "Couldn’t refresh the radar times."
             old -> "Latest available scan is over 15 minutes old."
             source == RadarSource.Mesonet && frames.size < 13 -> "${13 - frames.size} missing five-minute frames in the past hour."
             else -> null
@@ -120,7 +141,12 @@ internal fun RadarPage(place: Place, source: RadarSource, modifier: Modifier = M
             failedSample == frame && frame != null -> "ZIP radar reading unavailable"
             else -> "Checking ZIP ${place.zip}…"
         }
-        Text(status ?: pointStatus, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (controls == RadarControls.Waiting) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = navy, strokeWidth = 2.dp)
+            }
+            Text(status ?: pointStatus, style = MaterialTheme.typography.bodySmall)
+        }
         if (source == RadarSource.NOAA) {
             Image(painterResource(R.drawable.noaa_radar_legend), "Reflectivity in dBZ, from −20 to 70",
                 Modifier.fillMaxWidth().height(24.dp))
@@ -134,30 +160,42 @@ internal fun RadarPage(place: Place, source: RadarSource, modifier: Modifier = M
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (controls == RadarControls.Retry) {
+            Command("Retry", Modifier.fillMaxWidth(), icon = R.drawable.w95_refresh) {
+                playing = false
+                frames = emptyList()
+                frame = null
+                feedError = false
+                mapStatus = MapStatus.Loading
+                retry++
+            }
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val ready = controls == RadarControls.Available
+            val canPlay = ready && frames.size > 1
+            var scrubFrame by remember { mutableStateOf<Instant?>(null) }
             val interaction = remember { MutableInteractionSource() }
             val dragging by interaction.collectIsDraggedAsState()
             LaunchedEffect(dragging) { if (dragging) { playing = false; followNewest = false } }
             Command(if (playing) "Pause" else "Play",
-                enabled = frames.size > 1 && mapStatus != MapStatus.BaseError, icon = if (playing) null else R.drawable.w95_play) {
+                enabled = canPlay, icon = if (playing) null else R.drawable.w95_play) {
                 playing = !playing
                 followNewest = false
-                if (playing && frame == frames.last()) { mapStatus = MapStatus.Loading; frame = frames.first() }
+                if (playing && frame == frames.last()) selectFrame(frames.first())
             }
             val lastIndex = frames.lastIndex.coerceAtLeast(1)
-            Slider(value = frames.indexOf(frame).coerceAtLeast(0).toFloat(), onValueChange = { value ->
+            Slider(value = frames.indexOf(scrubFrame ?: frame).coerceAtLeast(0).toFloat(), onValueChange = { value ->
                 playing = false
                 followNewest = false
-                frames.getOrNull(value.roundToInt())?.let { frame = it }
+                scrubFrame = frames.getOrNull(value.roundToInt())
+            }, onValueChangeFinished = {
+                scrubFrame?.takeIf { it in frames }?.let(::selectFrame)
+                scrubFrame = null
             }, valueRange = 0f..lastIndex.toFloat(), steps = lastIndex - 1,
-                enabled = frames.size > 1, interactionSource = interaction,
-                thumb = { Box(Modifier.size(18.dp, 28.dp).background(silver).bevel()) },
+                enabled = canPlay, interactionSource = interaction,
+                thumb = { Box(Modifier.size(18.dp, 28.dp).background(if (canPlay) silver else Color.LightGray).bevel(inset = !canPlay)) },
                 track = { Box(Modifier.fillMaxWidth().height(6.dp).background(silver).bevel(inset = true)) },
                 modifier = Modifier.weight(1f).semantics { contentDescription = "Radar scan time, $frameText" })
-            Command("Recenter", icon = R.drawable.w95_center) { recenter++ }
-        }
-        if (feedError || mapStatus in listOf(MapStatus.BaseError, MapStatus.MissingTiles)) {
-            Command("Retry") { mapStatus = MapStatus.Loading; retry++ }
+            Command("Recenter", enabled = ready, icon = R.drawable.w95_center) { recenter++ }
         }
     }
 }
