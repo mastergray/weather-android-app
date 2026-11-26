@@ -3,6 +3,8 @@ package com.mastergray.weather
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -47,10 +49,11 @@ private fun WindowClose(dismiss: () -> Unit) {
 }
 
 @Composable
-private fun Field(value: String, change: (String) -> Unit, label: String, numeric: Boolean = false) {
+private fun Field(value: String, change: (String) -> Unit, label: String, numeric: Boolean = false,
+                  modifier: Modifier = Modifier, enabled: Boolean = true) {
     Text(label)
-    TextField(value, change, Modifier.fillMaxWidth().background(Color.White).bevel(inset = true).padding(2.dp),
-        singleLine = true, shape = RectangleShape,
+    TextField(value, change, modifier.fillMaxWidth().background(Color.White).bevel(inset = true).padding(2.dp),
+        enabled = enabled, singleLine = true, shape = RectangleShape,
         keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
         colors = TextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
 }
@@ -117,6 +120,19 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
                 Checkbox(metric, onCheckedChange = model::setMetric)
                 Text("Metric weather units")
             }
+            var sourceMenu by remember { mutableStateOf(false) }
+            Box {
+                Command("Radar source: ${state.radarSource.label}  ▾") { sourceMenu = true }
+                DropdownMenu(sourceMenu, onDismissRequest = { sourceMenu = false },
+                    modifier = Modifier.background(silver).bevel()) {
+                    RadarSource.entries.forEach { source ->
+                        DropdownMenuItem(text = { Text(source.label) }, onClick = {
+                            sourceMenu = false
+                            model.setRadarSource(source)
+                        })
+                    }
+                }
+            }
             val context = LocalContext.current
             val widgets = remember(context) { AppWidgetManager.getInstance(context) }
             if (widgets.isRequestPinAppWidgetSupported) {
@@ -129,6 +145,8 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
         LocationDialog.Add -> {
             var zip by rememberSaveable { mutableStateOf("") }
             var lookupZip by rememberSaveable { mutableStateOf<String?>(null) }
+            val zipFocus = remember { FocusRequester() }
+            var valid by remember { mutableStateOf(false) }
             var preview by remember { mutableStateOf<String?>(null) }
             var submitted by rememberSaveable { mutableStateOf<String?>(null) }
             val saving by model.saving.collectAsState()
@@ -141,6 +159,7 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
             LaunchedEffect(lookupZip) {
                 val code = lookupZip ?: return@LaunchedEffect
                 val match = state.places.find { it.zip == code } ?: model.lookupZip(code)
+                valid = match != null
                 preview = match?.let { "ZIP ${it.zip} found" } ?: "No weather region for ZIP $code."
                 if (match != null) {
                     val label = match.locality ?: model.previewLocality(match)
@@ -148,16 +167,29 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
                 }
             }
             ClassicDialog("Add Location", back) {
-                Field(zip, { zip = it.filter { ch -> ch in '0'..'9' }.take(5); lookupZip = null; preview = null },
-                    "US ZIP code", numeric = true)
-                Command("Lookup", enabled = zip.length == 5 && lookupZip != zip) { preview = "Looking up ZIP…"; lookupZip = zip }
+                Field(zip, { zip = it.filter { ch -> ch in '0'..'9' }.take(5); lookupZip = null; preview = null; valid = false },
+                    "US ZIP code", numeric = true, modifier = Modifier.focusRequester(zipFocus), enabled = !saving)
                 preview?.let { Text(it, Modifier.fillMaxWidth().bevel(inset = true).padding(8.dp)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Command(if (saving) "Adding…" else "Add", enabled = zip.length == 5 && !saving) {
-                        submitted = zip
-                        model.add(zip)
+                if (valid && lookupZip == zip) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Command(if (saving) "Adding…" else "Add", enabled = !saving) {
+                            submitted = zip
+                            model.add(zip)
+                        }
+                        Command("Cancel", enabled = !saving) {
+                            zip = ""
+                            lookupZip = null
+                            preview = null
+                            valid = false
+                            submitted = null
+                            zipFocus.requestFocus()
+                        }
                     }
-                    Command("Cancel", action = back)
+                } else {
+                    Command("Lookup", enabled = zip.length == 5 && lookupZip != zip && !saving) {
+                        preview = "Looking up ZIP…"
+                        lookupZip = zip
+                    }
                 }
             }
         }

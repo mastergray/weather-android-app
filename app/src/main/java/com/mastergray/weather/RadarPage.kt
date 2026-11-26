@@ -1,6 +1,15 @@
 package com.mastergray.weather
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.material3.Slider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,8 +30,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
+internal fun RadarPage(place: Place, source: RadarSource, modifier: Modifier = Modifier) {
     val owner = LocalLifecycleOwner.current
     val timeFormat = remember(place.timeZone) {
         val zone = place.timeZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.UTC
@@ -30,6 +40,7 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
     }
     var frames by remember { mutableStateOf(emptyList<Instant>()) }
     var frame by remember { mutableStateOf<Instant?>(null) }
+    var followNewest by remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(false) }
     var mapStatus by remember { mutableStateOf(MapStatus.Loading) }
     var feedError by remember { mutableStateOf(false) }
@@ -44,7 +55,7 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
         if (pixel == null || selected in samples) return@LaunchedEffect
         failedSample = null
         try {
-            samples[selected] = RadarTimeline.hasReturn(selected, pixel)
+            samples[selected] = RadarTimeline.hasReturn(selected, pixel, source)
             samples.keys.retainAll(frames.toSet())
         } catch (e: IOException) {
             failedSample = selected
@@ -55,9 +66,8 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
             while (true) {
                 checkedAt = Instant.now()
                 try {
-                    val updated = RadarTimeline.load(checkedAt)
-                    val followLatest = frame == frames.lastOrNull() && !playing
-                    if (frame !in updated || followLatest) frame = updated.lastOrNull()
+                    val updated = RadarTimeline.load(checkedAt, source)
+                    if (frame !in updated || (followNewest && !playing)) frame = updated.lastOrNull()
                     frames = updated
                     feedError = updated.isEmpty()
                     if (updated.size < 2) playing = false
@@ -86,11 +96,11 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Caption("Weather Radar")
         key(retry) {
-            RadarMap(place, frame, frames, recenter, { mapStatus = it }, Modifier.fillMaxWidth().weight(1f))
+            RadarMap(place, frame, frames, recenter, { mapStatus = it }, Modifier.fillMaxWidth().weight(1f), source)
         }
         val frameText = frame?.let(timeFormat::format) ?: "Waiting for imagery"
         val old = frame?.let { Duration.between(frames.lastOrNull() ?: it, checkedAt).toMinutes() > 15 } == true
-        Text("Radar · $frameText", style = MaterialTheme.typography.titleMedium)
+        Text("${source.label} · $frameText", style = MaterialTheme.typography.titleMedium)
         val status = when {
             mapStatus == MapStatus.BaseError -> "Base map unavailable."
             mapStatus == MapStatus.OutsideCoverage -> "Outside the contiguous US radar area."
@@ -99,7 +109,7 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
             mapStatus == MapStatus.MissingTiles -> "Map or radar tiles unavailable for this view."
             mapStatus == MapStatus.Loading || frames.isEmpty() -> "Loading map and radar…"
             old -> "Latest available scan is over 15 minutes old."
-            frames.size < 13 -> "${13 - frames.size} missing five-minute frames in the past hour."
+            source == RadarSource.Mesonet && frames.size < 13 -> "${13 - frames.size} missing five-minute frames in the past hour."
             else -> null
         }
         val sample = samples[frame]
@@ -111,7 +121,10 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
             else -> "Checking ZIP ${place.zip}…"
         }
         Text(status ?: pointStatus, style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (source == RadarSource.NOAA) {
+            Image(painterResource(R.drawable.noaa_radar_legend), "Reflectivity in dBZ, from −20 to 70",
+                Modifier.fillMaxWidth().height(24.dp))
+        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("dBZ", style = MaterialTheme.typography.labelMedium)
             for ((dbz, color) in listOf(-10 to 0xffcfd2b4, 0 to 0xff9098b4, 10 to 0xff4568a6, 20 to 0xff43d67e,
                 30 to 0xff0b840e, 40 to 0xffffe200, 50 to 0xfff80000, 60 to 0xffffeaff)) {
@@ -121,16 +134,30 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Command(if (playing) "Pause" else "Play", Modifier.weight(1f),
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val interaction = remember { MutableInteractionSource() }
+            val dragging by interaction.collectIsDraggedAsState()
+            LaunchedEffect(dragging) { if (dragging) { playing = false; followNewest = false } }
+            Command(if (playing) "Pause" else "Play",
                 enabled = frames.size > 1 && mapStatus != MapStatus.BaseError, icon = if (playing) null else R.drawable.w95_play) {
                 playing = !playing
+                followNewest = false
                 if (playing && frame == frames.last()) { mapStatus = MapStatus.Loading; frame = frames.first() }
             }
-            Command("Recenter", Modifier.weight(1f), icon = R.drawable.w95_center) { recenter++ }
-            if (feedError || mapStatus in listOf(MapStatus.BaseError, MapStatus.MissingTiles)) {
-                Command("Retry", Modifier.weight(1f)) { mapStatus = MapStatus.Loading; retry++ }
-            }
+            val lastIndex = frames.lastIndex.coerceAtLeast(1)
+            Slider(value = frames.indexOf(frame).coerceAtLeast(0).toFloat(), onValueChange = { value ->
+                playing = false
+                followNewest = false
+                frames.getOrNull(value.roundToInt())?.let { frame = it }
+            }, valueRange = 0f..lastIndex.toFloat(), steps = lastIndex - 1,
+                enabled = frames.size > 1, interactionSource = interaction,
+                thumb = { Box(Modifier.size(18.dp, 28.dp).background(silver).bevel()) },
+                track = { Box(Modifier.fillMaxWidth().height(6.dp).background(silver).bevel(inset = true)) },
+                modifier = Modifier.weight(1f).semantics { contentDescription = "Radar scan time, $frameText" })
+            Command("Recenter", icon = R.drawable.w95_center) { recenter++ }
+        }
+        if (feedError || mapStatus in listOf(MapStatus.BaseError, MapStatus.MissingTiles)) {
+            Command("Retry") { mapStatus = MapStatus.Loading; retry++ }
         }
     }
 }

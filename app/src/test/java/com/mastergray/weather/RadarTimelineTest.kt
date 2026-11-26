@@ -25,6 +25,17 @@ class RadarTimelineTest {
         assertEquals(null, radarPixel(61.22, -149.90))
     }
 
+    @Test fun noaaUsesPublishedTimesAndTheSameProjectedTileForTheMarker() {
+        val latest = Instant.parse("2026-11-26T20:10:11Z")
+        val capabilities = """<WMS_Capabilities xmlns="http://www.opengis.net/wms"><Layer>
+            <Dimension name="time">2026-11-26T19:10:10Z,2026-11-26T20:08:09.000Z,
+            2026-11-26T20:10:11.000Z,2026-11-26T20:12:00Z</Dimension></Layer></WMS_Capabilities>"""
+        assertEquals(listOf(latest.minusSeconds(122), latest), radarHour(noaaFrames(capabilities), latest, RadarSource.NOAA))
+        val url = radarTileUrl(latest, RadarSource.NOAA)
+        val sample = radarTileUrl(latest, RadarSource.NOAA, RadarPixel("1/0/0", 12, 34))
+        assertEquals(url.replace("{bbox-epsg-3857}", "-2.0037508342789244E7,0.0,0.0,2.0037508342789244E7"), sample)
+    }
+
     @Test fun missingImagesAreNotInvented() {
         assertEquals(emptyList<Instant>(), archiveFrames("""<a href="n0q_202611260005.wld">coordinates</a>"""))
     }

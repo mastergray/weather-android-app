@@ -25,6 +25,9 @@ import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -122,17 +125,41 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
                 } else {
                     LaunchedEffect(place.zip, place.forecastUrl, place.hourlyUrl, place.stationsUrl) { model.refresh(place) }
                     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh(place) }
-                    if (tab == WeatherTab.Today || tab == WeatherTab.Alerts) key(place.zip, tab) {
-                        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refreshAlerts(place) }
+                    val lifecycle = LocalLifecycleOwner.current.lifecycle
+                    LaunchedEffect(lifecycle, place.zip, tab) {
+                        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                            while (true) {
+                                model.refreshAlerts(place)
+                                delay(5 * 60_000L)
+                            }
+                        }
                     }
-                    Box {
-                        Command(place.displayLabel() + "  ▾") { menu = true }
-                        DropdownMenu(menu, onDismissRequest = { menu = false }, modifier = Modifier.background(silver).bevel()) {
-                            for (saved in state.places) DropdownMenuItem(text = { Text(saved.displayLabel()) },
-                                onClick = { menu = false; model.select(saved.zip) })
-                            HorizontalDivider()
-                            DropdownMenuItem(text = { Text("Manage locations…") }, onClick = { menu = false; dialog = LocationDialog.Manage })
-                            DropdownMenuItem(text = { Text("Add location…") }, onClick = { menu = false; dialog = LocationDialog.Add })
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.weight(1f, fill = false)) {
+                            Command(place.displayLabel() + "  ▾") { menu = true }
+                            DropdownMenu(menu, onDismissRequest = { menu = false }, modifier = Modifier.background(silver).bevel()) {
+                                for (saved in state.places) DropdownMenuItem(text = { Text(saved.displayLabel()) },
+                                    onClick = { menu = false; model.select(saved.zip) })
+                                HorizontalDivider()
+                                DropdownMenuItem(text = { Text("Manage locations…") }, onClick = { menu = false; dialog = LocationDialog.Manage })
+                                DropdownMenuItem(text = { Text("Add location…") }, onClick = { menu = false; dialog = LocationDialog.Add })
+                            }
+                        }
+                        key(place.zip) {
+                            val alerts by remember(place.zip) { model.alerts(place.zip) }
+                                .collectAsStateWithLifecycle(initialValue = AlertSnapshot())
+                            val count = alerts.active.size
+                            if (count > 0) {
+                                Row(Modifier.heightIn(min = 48.dp).background(Color(0xff990000)).bevel()
+                                    .clickable(role = Role.Button, onClickLabel = "Open alerts for ${place.zip}") { tab = WeatherTab.Alerts }
+                                    .padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    PixelIcon(R.drawable.w95_alert, 18.dp)
+                                    Text(if (count == 1) "1 alert" else "$count alerts", color = Color.White,
+                                        fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                     val weather by remember(place.zip) { model.weather(place.zip) }
@@ -153,7 +180,7 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
                         }
                     }
                     Box(Modifier.fillMaxSize().bevel().padding(4.dp)) {
-                        if (tab == WeatherTab.Radar) key(place.zip) { RadarPage(place, Modifier.fillMaxSize()) }
+                        if (tab == WeatherTab.Radar) key(place.zip, state.radarSource) { RadarPage(place, state.radarSource, Modifier.fillMaxSize()) }
                         else {
                             val pager = rememberPagerState(initialPage = state.places.indexOf(place)) { state.places.size }
                             LaunchedEffect(place.zip, state.places.map { it.zip }) {

@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 internal val Context.settings by preferencesDataStore("settings")
 internal val defaultKey = stringPreferencesKey("default_zip")
 internal val metricKey = booleanPreferencesKey("metric_units")
+private val radarSourceKey = stringPreferencesKey("radar_source")
 private val useLastKey = booleanPreferencesKey("open_last_place")
 private val lastZipKey = stringPreferencesKey("last_zip")
 
@@ -32,6 +33,7 @@ data class PlacesState(
     val selected: Place?,
     val defaultZip: String?,
     val useLast: Boolean,
+    val radarSource: RadarSource = RadarSource.Mesonet,
 )
 
 data class WeatherRefresh(val loading: Boolean = false, val failures: List<WeatherKind> = emptyList())
@@ -58,7 +60,8 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
         val useLast = preferences[useLastKey] ?: false
         val startup = if (useLast) preferences[lastZipKey] else null
         val selected = places.find { it.zip == (zip ?: startup) } ?: default
-        PlacesState(places, selected, default?.zip, useLast)
+        val source = RadarSource.entries.find { it.name == preferences[radarSourceKey] } ?: RadarSource.Mesonet
+        PlacesState(places, selected, default?.zip, useLast, source)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
@@ -107,6 +110,8 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun weather(zip: String) = repository.observe(zip)
+
+    fun setRadarSource(source: RadarSource) = viewModelScope.launch { settings.edit { it[radarSourceKey] = source.name } }
 
     fun setMetric(enabled: Boolean) = viewModelScope.launch { settings.edit { it[metricKey] = enabled } }
 

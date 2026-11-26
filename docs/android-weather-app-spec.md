@@ -2,7 +2,7 @@
 
 Version 1 · Draft for discussion · November 25, 2026
 
-Based on [Joe’s November 22 product brief](../res/Personal%20Weather%20App%20Spec.md).
+Based on Joe’s November 22 product brief.
 
 ## Purpose
 
@@ -12,22 +12,22 @@ The app costs $0 to run. Each phone stores its own places and settings and conta
 
 ## Places and navigation
 
-On first launch, offer **Add a place** and prompt for a five-digit US ZIP code. Look up the ZIP’s representative point in the bundled US Census ZIP Code Tabulation Area (ZCTA) file. If found, save the ZIP as text in Room, preserving leading zeros, along with its coordinates. The saved region is available on subsequent launches, even offline. If the ZIP has no entry, explain that coverage is unavailable and allow another entry. [Census Gazetteer files](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html)
+On first launch, offer **Add a place** and prompt for a five-digit US ZIP code. Look up the ZIP’s representative point in the bundled US Census ZIP Code Tabulation Area (ZCTA) file. After a successful **Lookup**, show the result and offer **Add** or **Cancel**. Cancel clears the input and keeps the dialog open. Add saves the ZIP as text in Room, preserving leading zeros, along with its coordinates. The saved region is available on subsequent launches, even offline. If the ZIP has no entry, explain that coverage is unavailable and allow another entry. [Census Gazetteer files](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html)
 
 Manually entered ZIP codes are the only source of location. Forecasts, radar, and alerts use the saved coordinates for each region. The app uses no GPS and requests no Android location permissions.
 
 Today and Saved places show the nearby city and state returned by NWS for the ZIP’s representative point. Cache this label for offline use and keep any user-assigned place name.
 
-The Places menu supports adding, renaming, dragging to reorder, swiping to delete, and choosing which place opens first. Launch on that place’s Today tab unless the user selects **Use last location on startup**. If it is deleted, open the first remaining place in the saved order. Deleting the last place returns to **Add a place**. Swiping between places keeps the selected tab. Provide a place picker so switching is also possible while interacting with the radar map or hourly strip.
+The Places menu supports adding, renaming, dragging to reorder, swiping to delete, and choosing which place opens first. Launch on that place’s Today tab unless the user selects **Use last location on startup**. If it is deleted, open the first remaining place in the saved order. Deleting the last place returns to **Add a place**. Swiping between places keeps the selected tab. Show a red button beside the selected place when it has active alerts. Its count opens Alerts for that ZIP. Provide a place picker so switching is also possible while interacting with the radar map or hourly strip.
 
 | Tab | What the user sees and can do |
 | --- | --- |
 | Today | Show the place name, current temperature, feels-like temperature, sky conditions, wind, humidity, and the observation time. Show a red or orange banner for active alerts that opens Alerts. A horizontal strip shows the next 12 hours. |
 | Forecast | Show the next 48 hours and a seven-day list with daytime highs, nighttime lows, and precipitation chances. Tapping a day reveals the full NWS text for its available day and night periods. Retain a first period such as “Tonight” when the forecast starts after sunset. |
-| Radar | Open a map centered on the selected place. Show the latest available frame, its valid time, a reflectivity legend, and attribution. Support pinch to zoom, recenter, and play/pause for the past hour in five-minute steps. Label gaps or unavailable coverage so a missing image cannot be mistaken for clear skies. |
+| Radar | Open a map centered on the selected place. Show the latest available frame, its valid time, a reflectivity legend, and attribution. Support pinch to zoom, recenter, and play/pause and scrubbing across published scans in the past hour. Scrubbing pauses playback at the selected scan. Label gaps or unavailable coverage so a missing image cannot be mistaken for clear skies. |
 | Alerts | Show active alerts covering the place’s representative point, most severe first. Each entry gives the event, issue and expiry times, full text, and any NWS instructions. Show the last successful check time, including when the result contains zero alerts. |
 
-Settings controls display units, alert notifications per place, and the background check interval. Times on the weather screens use the selected place’s time zone. Missing measurements display as unavailable. A value of zero remains a valid reading.
+Settings control the app-wide radar source, display units, alert notifications per place, and the background check interval. Times on the weather screens use the selected place’s time zone. Missing measurements display as unavailable. A value of zero remains a valid reading.
 
 ## Visual design
 
@@ -50,11 +50,11 @@ While the widget is installed, include its place in scheduled alert checks and r
 | Hourly and seven-day forecasts | Follow the forecast URLs from the point response. Preserve period start/end times, precipitation probabilities, and NWS wording. |
 | Active alerts | Request `/alerts/active?point={lat},{lon}` as GeoJSON. Both the screens and the background worker use this point query. |
 | Base map | Use OpenFreeMap’s public vector tiles in MapLibre for streets and place labels beneath the radar. Keep the map’s attribution control accessible so users can see the OpenMapTiles and OpenStreetMap credits. [OpenFreeMap attribution](https://openfreemap.org/#attribution) |
-| Radar | Overlay Iowa Environmental Mesonet NEXRAD reflectivity tiles on the base map. IEM documents the latest mosaic as `ridge::USCOMP-N0Q-0` and archived frames as `ridge::USCOMP-N0Q-YYYYMMDDHHMI` using UTC. NOAA MRMS is a fallback candidate if the IEM service becomes unavailable. |
+| Radar | Overlay Iowa Environmental Mesonet NEXRAD reflectivity tiles on the base map. IEM documents the latest mosaic as `ridge::USCOMP-N0Q-0` and archived frames as `ridge::USCOMP-N0Q-YYYYMMDDHHMI` using UTC. Use Mesonet by default. Users can also select NOAA’s contiguous-US, quality-controlled base reflectivity mosaic in **Locations…**. Fetch the scan times advertised by the layer and use the same timestamp for the map and ZIP marker reading. [NOAA radar services](https://opengeo.ncep.noaa.gov/geoserver/www/index.html) |
 
 Send a descriptive `User-Agent` with the app name and a maintainer contact email on every NWS request. Use the point and station metadata to discover endpoints. [NWS API](https://www.weather.gov/documentation/services-web-api) · [IEM tile services](https://mesonet.agron.iastate.edu/ogc/)
 
-Show cached conditions and forecasts as soon as a place opens. Refresh each missing or more-than-30-minute-old weather record. Pull to refresh requests fresh data immediately. A failed request preserves the last good result and its timestamp. On a first visit with no cached data, show which data could not load and offer retry. Opening Today or Alerts also refreshes alerts, including for places with notifications disabled. If that check fails, label any saved result with the last successful check and indicate that current alert status is unknown.
+Show cached conditions and forecasts as soon as a place opens. Refresh each missing or more-than-30-minute-old weather record. Pull to refresh requests fresh data immediately. A failed request preserves the last good result and its timestamp. On a first visit with no cached data, show which data could not load and offer retry. Opening a tab also refreshes alerts for the selected ZIP, including for places with notifications disabled. If that check fails, label any saved result with the last successful check and indicate that current alert status is unknown.
 
 ## Alert delivery
 
