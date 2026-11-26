@@ -60,6 +60,17 @@ class AlertFlowTest {
             ui.onNodeWithText(warning.features.single().properties.instruction!!).assertExists()
 
             val original = snapshot.value
+            val first = original.active.single()
+            val second = first.copy(id = "second", event = "Flood Warning", description = "Second alert details")
+            ui.runOnIdle { snapshot.value = original.copy(active = listOf(first, second)) }
+            ui.onNodeWithText(first.description).assertDoesNotExist()
+            ui.onNodeWithText(second.description).assertDoesNotExist()
+            ui.onNodeWithText("▸  Flood Warning").performScrollTo().performClick()
+            ui.onNodeWithText(second.description).assertExists()
+            ui.onNodeWithText(first.description).assertDoesNotExist()
+            ui.runOnIdle { snapshot.value = original }
+            ui.onNodeWithText(first.description).assertExists()
+
             offline = true
             time += 60_000
             val failed = repo.refresh(place)

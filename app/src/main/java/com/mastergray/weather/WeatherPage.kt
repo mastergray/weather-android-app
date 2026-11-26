@@ -148,22 +148,19 @@ fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: Plac
 private fun DayStrip(daily: Forecast, now: Instant, zone: ZoneId, metric: Boolean) {
     val days = daily.visiblePeriods(now).byDay(zone)
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = (maxWidth / 5).coerceAtLeast(62.dp)
-        LazyRow {
-            for ((date, periods) in days) item(key = date.toString()) {
-                val day = periods.firstOrNull { it.isDaytime }
-                val night = periods.firstOrNull { !it.isDaytime }
-                val period = day ?: periods.first()
-                val open = selected == date.toString()
-                Column(Modifier.width(width).background(silver).bevel(open).clickable(role = Role.Button, onClickLabel = "Read full forecast") {
-                    selected = if (open) null else date.toString()
-                }.padding(horizontal = 2.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(date.format(DateTimeFormatter.ofPattern("EEE", Locale.US)), fontWeight = FontWeight.Bold)
-                    ConditionGlyph(period)
-                    Text(day?.degreesF()?.degrees(metric) ?: "—", fontWeight = FontWeight.Bold)
-                    Text(night?.degreesF()?.degrees(metric) ?: "—")
-                }
+    ForecastStrip("day", days.size, 5, 62.dp) { width ->
+        for ((date, periods) in days) item(key = date.toString()) {
+            val day = periods.firstOrNull { it.isDaytime }
+            val night = periods.firstOrNull { !it.isDaytime }
+            val period = day ?: periods.first()
+            val open = selected == date.toString()
+            Column(Modifier.width(width).background(silver).bevel(open).clickable(role = Role.Button, onClickLabel = "Read full forecast") {
+                selected = if (open) null else date.toString()
+            }.padding(horizontal = 2.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(date.format(DateTimeFormatter.ofPattern("EEE", Locale.US)), fontWeight = FontWeight.Bold)
+                ConditionGlyph(period)
+                Text(day?.degreesF()?.degrees(metric) ?: "—", fontWeight = FontWeight.Bold)
+                Text(night?.degreesF()?.degrees(metric) ?: "—")
             }
         }
     }
@@ -182,32 +179,16 @@ private fun DayStrip(daily: Forecast, now: Instant, zone: ZoneId, metric: Boolea
 @Composable
 private fun HourStrip(hours: List<Period>, zone: ZoneId, metric: Boolean) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val scroll = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    fun advance(step: Int) {
-        if (hours.isEmpty()) return
-        val target = (scroll.firstVisibleItemIndex + step).coerceIn(hours.indices)
-        scope.launch { scroll.animateScrollToItem(target) }
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val arrowWidth = 16.dp
-        val minCellWidth = with(LocalDensity.current) { 46.sp.toDp() }.coerceAtLeast(48.dp)
-        val cellWidth = ((maxWidth - arrowWidth * 2) / 6).coerceAtLeast(minCellWidth)
-        LazyRow(Modifier.fillMaxWidth().padding(horizontal = arrowWidth), state = scroll) {
-            items(hours, key = { it.startTime }) { p ->
-                Column(Modifier.width(cellWidth).background(silver).bevel(selected == p.startTime).clickable(role = Role.Button) {
-                    selected = p.startTime.takeUnless { it == selected }
-                }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(localTime(p.startTime, zone, "h a"), fontSize = 14.sp)
-                    ConditionGlyph(p)
-                    Text(p.degreesF().degrees(metric), fontWeight = FontWeight.Bold)
-                }
+    val minCellWidth = with(LocalDensity.current) { 46.sp.toDp() }.coerceAtLeast(48.dp)
+    ForecastStrip("hour", hours.size, 6, minCellWidth) { cellWidth ->
+        items(hours, key = { it.startTime }) { p ->
+            Column(Modifier.width(cellWidth).background(silver).bevel(selected == p.startTime).clickable(role = Role.Button) {
+                selected = p.startTime.takeUnless { it == selected }
+            }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(localTime(p.startTime, zone, "h a"), fontSize = 14.sp)
+                ConditionGlyph(p)
+                Text(p.degreesF().degrees(metric), fontWeight = FontWeight.Bold)
             }
-        }
-        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val rail = Modifier.width(arrowWidth).fillMaxHeight()
-            HourArrow(rail, false, scroll.canScrollBackward) { advance(-1) }
-            HourArrow(rail, true, scroll.canScrollForward) { advance(1) }
         }
     }
     hours.find { it.startTime == selected }?.let { p ->
@@ -217,8 +198,29 @@ private fun HourStrip(hours: List<Period>, zone: ZoneId, metric: Boolean) {
 }
 
 @Composable
-private fun HourArrow(modifier: Modifier, forward: Boolean, enabled: Boolean, action: () -> Unit) {
-    val label = if (forward) "Next hour" else "Previous hour"
+private fun ForecastStrip(period: String, count: Int, visibleCells: Int, minCellWidth: Dp,
+                          cells: LazyListScope.(Dp) -> Unit) {
+    val scroll = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    fun advance(step: Int) {
+        if (count == 0) return
+        val target = (scroll.firstVisibleItemIndex + step).coerceIn(0, count - 1)
+        scope.launch { scroll.animateScrollToItem(target) }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val arrowWidth = 16.dp
+        val cellWidth = ((maxWidth - arrowWidth * 2) / visibleCells).coerceAtLeast(minCellWidth)
+        LazyRow(Modifier.fillMaxWidth().padding(horizontal = arrowWidth), state = scroll) { cells(cellWidth) }
+        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val rail = Modifier.width(arrowWidth).fillMaxHeight()
+            ForecastArrow(rail, "Previous $period", false, scroll.canScrollBackward) { advance(-1) }
+            ForecastArrow(rail, "Next $period", true, scroll.canScrollForward) { advance(1) }
+        }
+    }
+}
+
+@Composable
+private fun ForecastArrow(modifier: Modifier, label: String, forward: Boolean, enabled: Boolean, action: () -> Unit) {
     Box(modifier.background(silver).bevel().semantics { contentDescription = label }
         .clickable(enabled = enabled, role = Role.Button, onClick = action),
         contentAlignment = Alignment.Center) {

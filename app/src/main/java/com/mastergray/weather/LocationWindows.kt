@@ -12,8 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -27,12 +31,12 @@ internal enum class LocationDialog { Manage, Add, Remove }
 internal fun ClassicDialog(title: String, dismiss: () -> Unit, bodyColor: Color = silver,
                            content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.fillMaxWidth().background(silver).bevel().padding(4.dp)) {
+        Column(Modifier.fillMaxWidth().background(bodyColor).bevel().padding(4.dp)) {
             Row(Modifier.fillMaxWidth().background(navy), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).padding(start = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
                 WindowClose(dismiss)
             }
-            Column(Modifier.fillMaxWidth().background(bodyColor).verticalScroll(rememberScrollState()).padding(10.dp),
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
@@ -64,7 +68,7 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
     val index = state.places.indexOf(selected)
     val back = { navigate(LocationDialog.Manage) }
     when (dialog) {
-        LocationDialog.Manage -> ClassicDialog("Locations", dismiss) {
+        LocationDialog.Manage -> ClassicDialog("Locations", dismiss, bodyColor = Color.White) {
             val listScroll = rememberScrollState()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(Modifier.weight(1f).height(252.dp).background(Color.White)
@@ -105,9 +109,13 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
                 Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Command("Add…", Modifier.fillMaxWidth()) { navigate(LocationDialog.Add) }
                     if (selected != null && selected.zip == state.defaultZip) {
-                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).bevel(inset = true).padding(5.dp),
-                            contentAlignment = Alignment.Center) {
-                            Text("✓ Default", color = navy, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(silver).bevel(inset = true).padding(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+                            Text("★", Modifier.clearAndSetSemantics {}, color = Color(0xffffcc00), fontSize = 20.sp,
+                                style = TextStyle(shadow = Shadow(
+                                    color = Color.DarkGray, offset = Offset(1f, 1f))))
+                            Text("Default", color = navy, fontWeight = FontWeight.Bold)
                         }
                     } else {
                         Command("Set default", Modifier.fillMaxWidth(), enabled = selected != null) {

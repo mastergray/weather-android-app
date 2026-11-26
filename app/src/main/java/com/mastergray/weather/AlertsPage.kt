@@ -53,8 +53,8 @@ internal fun AlertsPage(place: Place, snapshot: AlertSnapshot, check: AlertCheck
     val zone = remember(place.timeZone) {
         place.timeZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.UTC
     }
-    var selected by rememberSaveable(place.zip) { mutableStateOf<String?>(null) }
-    val selectedId = selected ?: snapshot.active.firstOrNull()?.id
+    var selected by rememberSaveable(place.zip, snapshot.active.size > 1) { mutableStateOf<String?>(null) }
+    val selectedId = selected ?: snapshot.active.singleOrNull()?.id
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Caption("Weather Alerts") }
