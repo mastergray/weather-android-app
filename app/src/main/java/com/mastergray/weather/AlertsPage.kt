@@ -58,14 +58,7 @@ internal fun AlertsPage(place: Place, snapshot: AlertSnapshot, check: AlertCheck
     val selectedId = selected ?: snapshot.active.firstOrNull()?.id
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Text(listOfNotNull(place.locality, "ZIP ${place.zip}").joinToString(" · "),
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
-        item {
-            Text("Weather alerts", Modifier.fillMaxWidth().background(Color(0xff000080)).padding(8.dp),
-                color = Color.White, fontWeight = FontWeight.Bold)
-        }
+        item { Caption("Weather Alerts") }
         item {
             val summary = when {
                 check == AlertCheck.Failed -> failedCheckText(snapshot, zone)
@@ -79,10 +72,10 @@ internal fun AlertsPage(place: Place, snapshot: AlertSnapshot, check: AlertCheck
                 Text("Last successful check: ${alertTime(it, zone)}", style = MaterialTheme.typography.bodySmall)
             }
         }
-        item { Command("Refresh alerts", enabled = check != AlertCheck.Checking, action = refresh) }
+        item { Command("Refresh alerts", enabled = check != AlertCheck.Checking, icon = R.drawable.w95_refresh, action = refresh) }
         items(snapshot.active, key = { it.id }) { alert ->
             val expanded = selectedId == alert.id
-            Column(Modifier.fillMaxWidth().background(Color(0xfff4f4ed)).border(1.dp, Color.Gray).padding(10.dp),
+            Column(Modifier.fillMaxWidth().background(Color.White).bevel(inset = true).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(Modifier.fillMaxWidth().clickable(role = Role.Button,
                     onClickLabel = if (expanded) "Collapse alert" else "Read full alert") {

@@ -1,46 +1,75 @@
 package com.mastergray.weather
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
-private val paper = Color(0xfff4f4ed)
-private val rule = Color(0xff808080)
+private fun Place.zone() = timeZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.UTC
+
+@Composable
+private fun currentMinute(): Instant {
+    val now by produceState(Instant.now()) { while (true) { value = Instant.now(); delay(60_000) } }
+    return now
+}
+
+@Composable
+internal fun WeatherSummary(place: Place, weather: PlaceWeather, metric: Boolean) {
+    val obs = weather.current
+    val zone = remember(place.timeZone) { place.zone() }
+    val now = currentMinute()
+    val today = now.atZone(zone).toLocalDate()
+    val todayPeriods = weather.daily?.periods.orEmpty().filter { Instant.parse(it.startTime).atZone(zone).toLocalDate() == today }
+    val high = todayPeriods.firstOrNull { it.isDaytime }?.degreesF()
+    val low = todayPeriods.firstOrNull { !it.isDaytime }?.degreesF()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val isDay = weather.hourly?.periods?.find {
+            now >= Instant.parse(it.startTime) && now < Instant.parse(it.endTime)
+        }?.isDaytime ?: (now.atZone(zone).hour in 6..17)
+        val icon = obs?.let { conditionIcon(it.textDescription, isDay) }
+        if (icon != null) PixelIcon(icon, 58.dp)
+        Column(Modifier.weight(1f)) {
+            Text(obs?.temperature?.fahrenheit()?.degrees(metric) ?: "—", fontSize = 40.sp, lineHeight = 44.sp)
+            Text(obs?.textDescription?.takeIf { it.isNotBlank() } ?: "Conditions unavailable",
+                fontSize = 14.sp, lineHeight = 17.sp)
+        }
+        Spacer(Modifier.width(1.dp).height(60.dp).background(Color.Gray))
+        Column(Modifier.widthIn(max = 131.dp).padding(start = 6.dp)) {
+            for (line in listOf("High  ${high?.degrees(metric) ?: "—"}", "Low  ${low?.degrees(metric) ?: "—"}",
+                "Humidity  ${percent(obs?.relativeHumidity)}", "Wind  ${obs?.wind(metric) ?: "—"}")) {
+                Text(line, fontSize = 13.sp, lineHeight = 16.sp)
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: PlacesModel,
                 status: WeatherRefresh, pointStatus: String?, alertSnapshot: AlertSnapshot,
-                alertCheck: AlertCheck, openAlerts: () -> Unit) {
-    val flow = remember(place.zip) { model.weather(place.zip) }
-    val weather by flow.collectAsStateWithLifecycle(initialValue = PlaceWeather())
-    val zone = remember(place.timeZone) {
-        place.timeZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.of("UTC")
-    }
-    val now by produceState(Instant.now(), place.zip) {
-        while (true) { value = Instant.now(); kotlinx.coroutines.delay(60_000) }
-    }
+                alertCheck: AlertCheck, showSummary: Boolean, openAlerts: () -> Unit) {
+    val weather by remember(place.zip) { model.weather(place.zip) }.collectAsStateWithLifecycle(initialValue = PlaceWeather())
+    val zone = remember(place.timeZone) { place.zone() }
+    val now = currentMinute()
     val retry = {
         model.refresh(place, force = true)
         if (!forecastTab) model.refreshAlerts(place)
@@ -48,92 +77,46 @@ fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: Plac
     var showArea by rememberSaveable(place.zip) { mutableStateOf(false) }
     PullToRefreshBox(isRefreshing = status.loading, onRefresh = retry, modifier = Modifier.fillMaxSize()) {
         key(forecastTab) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(listOfNotNull(place.locality, "ZIP ${place.zip}").joinToString(" · "),
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-
+                if (showSummary) WeatherSummary(place, weather, metric)
                 if (!forecastTab) TodayAlerts(alertSnapshot, alertCheck, zone, openAlerts)
                 if (place.office == null || place.locality == null) {
                     Text(pointStatus ?: "Looking up forecast area…")
                     Command("Retry lookup") { model.resolve(place) }
                 }
                 if (status.failures.isNotEmpty()) {
-                    val failed = status.failures.joinToString(", ") { it.label }
-                    Text("Couldn’t refresh: $failed. Available saved readings are shown.")
+                    Text("Couldn’t refresh: ${status.failures.joinToString(", ") { it.label }}. Available saved readings are shown.")
                 }
-                if (!forecastTab) {
-                    Section("Current conditions") {
+                if (forecastTab) {
+                    Section("7-Day Forecast") {
+                        val daily = weather.daily
+                        if (daily == null) Waiting(status, WeatherKind.DAILY)
+                        else {
+                            DayStrip(daily, now, zone, metric)
+                            ForecastTime(daily, zone, now)
+                        }
+                    }
+                } else {
+                    Section("Current Conditions") {
                         val obs = weather.current
-                        if (obs == null) {
-                            Waiting(status, WeatherKind.CURRENT)
-                        } else {
-                            Text(obs.temperature?.fahrenheit().degrees(metric), fontSize = 46.sp,
-                                lineHeight = 50.sp, fontWeight = FontWeight.Bold)
-                            Text(obs.textDescription.ifBlank { "Sky conditions unavailable" },
-                                style = MaterialTheme.typography.titleLarge)
+                        if (obs == null) Waiting(status, WeatherKind.CURRENT) else {
                             val feels = obs.heatIndex?.fahrenheit() ?: obs.windChill?.fahrenheit() ?: obs.temperature?.fahrenheit()
-                            Text("Feels like  ${feels.degrees(metric)}")
-                            Text("Wind  ${obs.wind(metric)}")
-                            Text("Humidity  ${percent(obs.relativeHumidity)}")
+                            Text("Feels like  ${feels.degrees(metric)}", Modifier.padding(horizontal = 6.dp))
                             Text("Observed ${localTime(obs.timestamp, zone, "EEE, MMM d · h:mm a z")} · ${obs.station.substringAfterLast('/')}",
-                                style = MaterialTheme.typography.bodySmall)
+                                Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
                 val hours = if (forecastTab) 48 else 12
-                Section("Next $hours hours") {
+                Section("Hourly Forecast ($hours hours)") {
                     val hourly = weather.hourly
                     if (hourly == null) Waiting(status, WeatherKind.HOURLY) else {
-                        val periods = hourly.visiblePeriods(now).take(hours)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(periods, key = { it.startTime }) { p ->
-                                Column(Modifier.width(120.dp).background(Color.White).border(1.dp, rule).padding(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(localTime(p.startTime, zone, "EEE h a"), fontWeight = FontWeight.Bold)
-                                    Text(p.degreesF().degrees(metric), style = MaterialTheme.typography.titleLarge)
-                                    Text(p.shortForecast.ifBlank { "Unavailable" })
-                                    Text("Precip. ${percent(p.probabilityOfPrecipitation)}",
-                                        style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
+                        HourStrip(hourly.visiblePeriods(now).take(hours), zone, metric)
                         ForecastTime(hourly, zone, now)
                     }
                 }
-                if (forecastTab) {
-                    Section("7-day forecast") {
-                        val daily = weather.daily
-                        if (daily == null) Waiting(status, WeatherKind.DAILY) else {
-                            var expanded by rememberSaveable(place.zip) { mutableStateOf<String?>(null) }
-                            for ((date, periods) in daily.visiblePeriods(now).byDay(zone)) {
-                                val high = periods.firstOrNull { it.isDaytime }?.degreesF()
-                                val low = periods.firstOrNull { !it.isDaytime }?.degreesF()
-                                val dateKey = date.toString()
-                                val open = expanded == dateKey
-                                Column(Modifier.fillMaxWidth().clickable(role = Role.Button,
-                                    onClickLabel = if (open) "Collapse forecast" else "Read full forecast") {
-                                    expanded = if (open) null else dateKey
-                                }.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    val heading = date.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US))
-                                    Text("${if (open) "▾" else "▸"}  $heading", fontWeight = FontWeight.Bold)
-                                    Text(listOfNotNull(
-                                        high?.let { "High ${it.degrees(metric)}" },
-                                        low?.let { "Low ${it.degrees(metric)}" }
-                                    ).joinToString("   ").ifEmpty { "Temperature unavailable" })
-                                    periods.forEach { p ->
-                                        Text("${p.name} · ${p.shortForecast} · Precip. ${percent(p.probabilityOfPrecipitation)}",
-                                            style = MaterialTheme.typography.bodyMedium)
-                                        if (open && p.detailedForecast.isNotBlank()) Text(p.detailedForecast)
-                                    }
-                                }
-                                HorizontalDivider(color = rule)
-                            }
-                            ForecastTime(daily, zone, now)
-                        }
-                    }
-                }
-                Command("Refresh weather", enabled = !status.loading, action = retry)
+                Command("Refresh weather", enabled = !status.loading, icon = R.drawable.w95_refresh, action = retry)
                 if (place.office != null) {
                     TextButton(onClick = { showArea = !showArea }) {
                         Text(if (showArea) "Hide NWS forecast area" else "NWS forecast area")
@@ -151,18 +134,100 @@ fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: Plac
 }
 
 @Composable
+private fun DayStrip(daily: Forecast, now: Instant, zone: ZoneId, metric: Boolean) {
+    val days = daily.visiblePeriods(now).byDay(zone)
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = (maxWidth / 5).coerceAtLeast(62.dp)
+        LazyRow {
+            for ((date, periods) in days) item(key = date.toString()) {
+                val day = periods.firstOrNull { it.isDaytime }
+                val night = periods.firstOrNull { !it.isDaytime }
+                val period = day ?: periods.first()
+                val open = selected == date.toString()
+                Column(Modifier.width(width).bevel(open).clickable(role = Role.Button, onClickLabel = "Read full forecast") {
+                    selected = if (open) null else date.toString()
+                }.padding(horizontal = 2.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(date.format(DateTimeFormatter.ofPattern("EEE", Locale.US)), fontWeight = FontWeight.Bold)
+                    ConditionGlyph(period)
+                    Text(day?.degreesF()?.degrees(metric) ?: "—", fontWeight = FontWeight.Bold)
+                    Text(night?.degreesF()?.degrees(metric) ?: "—")
+                }
+            }
+        }
+    }
+    days.entries.find { it.key.toString() == selected }?.let { (date, periods) ->
+        Column(Modifier.fillMaxWidth().background(Color.White).bevel(inset = true).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(date.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US)), fontWeight = FontWeight.Bold)
+            for (p in periods) {
+                Text("${p.name} · ${p.shortForecast} · Precip. ${percent(p.probabilityOfPrecipitation)}", fontWeight = FontWeight.Medium)
+                if (p.detailedForecast.isNotBlank()) Text(p.detailedForecast)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HourStrip(hours: List<Period>, zone: ZoneId, metric: Boolean) {
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val scroll = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    fun advance(step: Int) {
+        if (hours.isEmpty()) return
+        val target = (scroll.firstVisibleItemIndex + step).coerceIn(hours.indices)
+        scope.launch { scroll.animateScrollToItem(target) }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        HourArrow(false, scroll.canScrollBackward) { advance(-1) }
+        LazyRow(Modifier.weight(1f), state = scroll) {
+            items(hours, key = { it.startTime }) { p ->
+                Column(Modifier.width(61.dp).bevel(selected == p.startTime).clickable(role = Role.Button) {
+                    selected = p.startTime.takeUnless { it == selected }
+                }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(localTime(p.startTime, zone, "h a"), fontSize = 14.sp)
+                    ConditionGlyph(p)
+                    Text(p.degreesF().degrees(metric), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        HourArrow(true, scroll.canScrollForward) { advance(1) }
+    }
+    hours.find { it.startTime == selected }?.let { p ->
+        Text("${localTime(p.startTime, zone, "EEE h a")} · ${p.shortForecast} · Precip. ${percent(p.probabilityOfPrecipitation)}",
+            Modifier.padding(horizontal = 6.dp))
+    }
+}
+
+@Composable
+private fun HourArrow(forward: Boolean, enabled: Boolean, action: () -> Unit) {
+    Box(Modifier.width(48.dp).heightIn(min = 76.dp).bevel().clickable(enabled = enabled, role = Role.Button,
+        onClickLabel = if (forward) "Next hour" else "Previous hour", onClick = action),
+        contentAlignment = Alignment.Center) {
+        Text(if (forward) "▸" else "◂", color = if (enabled) Color.Black else Color.Gray)
+    }
+}
+
+@Composable
+private fun ConditionGlyph(period: Period) {
+    val icon = conditionIcon(period.shortForecast, period.isDaytime)
+    if (icon == null) Text(period.shortForecast.ifBlank { "—" }, fontSize = 12.sp, lineHeight = 14.sp)
+    else PixelIcon(icon, 32.dp, period.shortForecast)
+}
+
+@Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().border(1.dp, rule).background(paper)) {
-        Text(title, Modifier.fillMaxWidth().background(Color(0xff000080)).padding(horizontal = 10.dp, vertical = 5.dp),
-            color = Color.White, fontWeight = FontWeight.Bold)
-        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    Column(Modifier.fillMaxWidth().bevel(inset = true).padding(2.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Caption(title)
+        content()
     }
 }
 
 @Composable
 private fun Waiting(state: WeatherRefresh, kind: WeatherKind) {
     Text(if (kind in state.failures) "No saved ${kind.label.lowercase(Locale.US)}."
-        else if (state.loading) "Loading…" else "Waiting for weather data")
+        else if (state.loading) "Loading…" else "Waiting for weather data", Modifier.padding(6.dp))
 }
 
 @Composable
@@ -170,7 +235,7 @@ private fun ForecastTime(forecast: Forecast, zone: ZoneId, now: Instant) {
     val expired = forecast.periods.lastOrNull()?.let { Instant.parse(it.endTime) <= now } == true
     val prefix = if (expired) "Expired forecast · Issued" else "Issued"
     Text("$prefix ${localTime(forecast.updateTime, zone, "EEE, MMM d · h:mm a z")}",
-        style = MaterialTheme.typography.bodySmall)
+        Modifier.padding(horizontal = 5.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall)
 }
 
-private fun percent(m: Measurement?): String = m?.value?.let { "${it.roundToInt()}%" } ?: "Unavailable"
+private fun percent(m: Measurement?): String = m?.value?.let { "${it.roundToInt()}%" } ?: "—"

@@ -2,41 +2,29 @@ package com.mastergray.weather
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.math.abs
-
-private val navy = Color(0xff000080)
-private val silver = Color(0xffc0c0c0)
-private val charcoal = Color(0xff404040)
 
 class MainActivity : ComponentActivity() {
     private val model: PlacesModel by viewModels()
@@ -45,195 +33,134 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = navy, surface = silver, background = silver)) {
-                WeatherScreen(model)
+            MaterialTheme(colorScheme = lightColorScheme(primary = navy, surface = silver, background = silver,
+                onSurface = Color.Black, onBackground = Color.Black)) {
+                WeatherScreen(model, { moveTaskToBack(true) }, ::finish)
             }
         }
     }
 }
 
+private enum class WeatherTab(val icon: Int) {
+    Today(R.drawable.w95_today), Forecast(R.drawable.w95_forecast),
+    Radar(R.drawable.w95_radar), Alerts(R.drawable.w95_alert)
+}
+
 @Composable
-internal fun Command(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, action: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val top = if (pressed) charcoal else Color.White
-    val bottom = if (pressed) Color.White else charcoal
-    Box(modifier.defaultMinSize(minHeight = 48.dp).background(silver).drawBehind {
-        val edge = 2.dp.toPx()
-        drawLine(top, Offset.Zero, Offset(size.width, 0f), edge)
-        drawLine(top, Offset.Zero, Offset(0f, size.height), edge)
-        drawLine(bottom, Offset(0f, size.height), Offset(size.width, size.height), edge)
-        drawLine(bottom, Offset(size.width, 0f), Offset(size.width, size.height), edge)
-    }.clickable(interactionSource = interaction, indication = null, enabled = enabled,
-        role = Role.Button, onClick = action).padding(horizontal = 12.dp, vertical = 6.dp),
+private fun WindowButton(label: String, glyph: String, action: () -> Unit) {
+    Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = action)
+        .clearAndSetSemantics { contentDescription = label; role = Role.Button; onClick { action(); true } },
         contentAlignment = Alignment.Center) {
-        Text(label, color = if (enabled) Color.Black else charcoal)
+        Box(Modifier.size(34.dp, 29.dp).background(silver).bevel(), contentAlignment = Alignment.Center) {
+            Text(glyph, fontSize = 20.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+        }
     }
 }
 
-private enum class WeatherTab { Today, Forecast, Radar, Alerts }
-
 @Composable
-private fun WeatherScreen(model: PlacesModel) {
-    val data by model.state.collectAsStateWithLifecycle()
-    val message by model.message.collectAsStateWithLifecycle()
-    val saving by model.saving.collectAsStateWithLifecycle()
+private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () -> Unit) {
+    val state = model.state.collectAsStateWithLifecycle().value ?: return
+    val place = state.selected
     val metric by model.metric.collectAsStateWithLifecycle()
-    val alertChecks by model.alertChecks.collectAsStateWithLifecycle()
-    val refreshStates by model.refreshStates.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(WeatherTab.Today) }
     val statuses by model.pointStatus.collectAsStateWithLifecycle()
-    var manage by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = manage) { manage = false }
-
-    Column(Modifier.fillMaxSize().background(silver).safeDrawingPadding().imePadding().padding(8.dp)) {
-        val state = data ?: return@Column
-        val place = state.selected
-        Row(Modifier.fillMaxWidth().background(navy), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (manage) "Saved places" else place?.name ?: "Personal Weather",
-                Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
-                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            if (!manage && place != null) Command("Places") { manage = true }
-        }
-        if (manage || place == null) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (manage) {
-                    Command("Done") { manage = false }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Metric weather units", Modifier.weight(1f))
-                        Switch(checked = metric, onCheckedChange = model::setMetric)
-                    }
-                }
-                var input by rememberSaveable { mutableStateOf("") }
-                Text("Add a place", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(input, { input = it.filter { ch -> ch in '0'..'9' }.take(5) },
-                    singleLine = true, label = { Text("US ZIP code") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth())
-                Command(if (saving) "Saving…" else "Save ZIP", enabled = input.length == 5 && !saving) {
-                    model.add(input)
-                }
-                for ((index, saved) in state.places.withIndex()) {
-                    key(saved.zip) {
-                        PlaceRow(saved, saved.zip == state.defaultZip, index, state.places.size, model) {
-                            model.select(saved.zip)
-                            manage = false
-                        }
-                    }
-                }
-            }
-        } else {
-            LaunchedEffect(place.zip, place.forecastUrl, place.hourlyUrl, place.stationsUrl) { model.refresh(place) }
-            if (tab == WeatherTab.Today || tab == WeatherTab.Alerts) {
-                key(place.zip, tab) {
-                    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                        model.refreshAlerts(place)
-                    }
-                }
-            }
-            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { model.refresh(place) }
-            if (tab == WeatherTab.Radar) {
-                key(place.zip) { RadarPage(place, Modifier.weight(1f)) }
-            } else {
-                val pager = rememberPagerState(initialPage = state.places.indexOf(place)) { state.places.size }
-                LaunchedEffect(place.zip, state.places.map { it.zip }) {
-                    pager.scrollToPage(state.places.indexOf(place))
-                }
-                LaunchedEffect(pager) {
-                    snapshotFlow { pager.settledPage }.collect { index ->
-                        val current = model.state.value
-                        current?.places?.getOrNull(index)?.let { model.select(it.zip) }
-                    }
-                }
-                HorizontalPager(pager, modifier = Modifier.weight(1f), key = { state.places[it].zip }) { page ->
-                    val current = state.places[page]
-                    val alerts = remember(current.zip) { model.alerts(current.zip) }
-                    val snapshot by alerts.collectAsStateWithLifecycle(initialValue = AlertSnapshot())
-                    val check = alertChecks[current.zip] ?: AlertCheck.Idle
-                    if (tab == WeatherTab.Alerts) {
-                        AlertsPage(current, snapshot, check) { model.refreshAlerts(current) }
-                    } else {
-                        WeatherPage(current, tab == WeatherTab.Forecast, metric, model,
-                            refreshStates[current.zip] ?: WeatherRefresh(), statuses[current.zip], snapshot, check) {
-                            model.select(current.zip)
-                            tab = WeatherTab.Alerts
-                        }
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (item in WeatherTab.entries) {
-                    Command(item.name, Modifier.weight(1f), enabled = tab != item) { tab = item }
-                }
-            }
-        }
-    }
-    message?.let { text ->
-        AlertDialog(onDismissRequest = { model.message.value = null }, text = { Text(text) },
-            confirmButton = { TextButton(onClick = { model.message.value = null }) { Text("OK") } })
-    }
-}
-
-@Composable
-private fun PlaceRow(place: Place, isDefault: Boolean, index: Int, count: Int, model: PlacesModel, open: () -> Unit) {
+    val checks by model.alertChecks.collectAsStateWithLifecycle()
+    val refreshes by model.refreshStates.collectAsStateWithLifecycle()
+    val message by model.message.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(WeatherTab.Today) }
+    var dialog by rememberSaveable { mutableStateOf<LocationDialog?>(null) }
     var menu by remember { mutableStateOf(false) }
-    var rename by rememberSaveable { mutableStateOf(false) }
-    var remove by rememberSaveable { mutableStateOf(false) }
-    val latestIndex by rememberUpdatedState(index)
-    val latestCount by rememberUpdatedState(count)
-    val swipe = rememberSwipeToDismissBoxState(confirmValueChange = {
-        if (it != SwipeToDismissBoxValue.Settled) remove = true
-        false
-    })
-    SwipeToDismissBox(state = swipe, backgroundContent = {}, enableDismissFromStartToEnd = false) {
-        Row(Modifier.fillMaxWidth().background(silver), verticalAlignment = Alignment.CenterVertically) {
-            if (count > 1) {
-                Text("↕", Modifier.pointerInput(place.zip) {
-                    var distance = 0f
-                    detectDragGesturesAfterLongPress(onDragStart = { distance = 0f }) { change, amount ->
-                        change.consume()
-                        distance += amount.y
-                        val direction = if (distance > 0) 1 else -1
-                        if (abs(distance) >= 48.dp.toPx() && latestIndex + direction in 0 until latestCount) {
-                            model.move(place.zip, direction)
-                            distance = 0f
+    var maximized by rememberSaveable { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(desktop).safeDrawingPadding().imePadding()
+        .padding(if (maximized) 0.dp else 6.dp)) {
+        val compact = maxHeight < 510.dp || LocalDensity.current.fontScale > 1.45f
+        Column(Modifier.fillMaxSize().background(silver).bevel().padding(4.dp)) {
+            Row(Modifier.fillMaxWidth().background(navy), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(5.dp))
+                PixelIcon(R.drawable.w95_app, 25.dp)
+                Text("Weather 95", Modifier.weight(1f).padding(start = 6.dp), color = Color.White,
+                    fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                WindowButton("Minimize", "−", minimize)
+                WindowButton(if (maximized) "Restore window" else "Maximize window",
+                    if (maximized) "▣" else "□") { maximized = !maximized }
+                WindowButton("Close window", "×", close)
+            }
+            if (!compact) {
+                Text("Locations…", Modifier.clickable(role = Role.Button) { dialog = LocationDialog.Manage }
+                    .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 10.dp))
+            }
+            Column(Modifier.fillMaxSize().bevel(inset = true).padding(6.dp)) {
+                if (place == null) {
+                    Command("Add a location…", icon = R.drawable.w95_locations) { dialog = LocationDialog.Add }
+                    if (dialog == null) Text("Enter a US ZIP code to see its weather.", Modifier.padding(8.dp))
+                } else {
+                    LaunchedEffect(place.zip, place.forecastUrl, place.hourlyUrl, place.stationsUrl) { model.refresh(place) }
+                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh(place) }
+                    if (tab == WeatherTab.Today || tab == WeatherTab.Alerts) key(place.zip, tab) {
+                        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refreshAlerts(place) }
+                    }
+                    Box {
+                        Command(place.displayLabel() + "  ▾") { menu = true }
+                        DropdownMenu(menu, onDismissRequest = { menu = false }, modifier = Modifier.background(silver).bevel()) {
+                            for (saved in state.places) DropdownMenuItem(text = { Text(saved.displayLabel()) },
+                                onClick = { menu = false; model.select(saved.zip) })
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Manage locations…") }, onClick = { menu = false; dialog = LocationDialog.Manage })
+                            DropdownMenuItem(text = { Text("Add location…") }, onClick = { menu = false; dialog = LocationDialog.Add })
                         }
                     }
-                }.padding(12.dp))
-            }
-            Column(Modifier.weight(1f).clickable(onClick = open).padding(6.dp)) {
-                Text(place.name, fontWeight = FontWeight.Bold)
-                val details = listOfNotNull(place.locality, place.zip.takeIf { it != place.name },
-                    "Default".takeIf { isDefault }).joinToString(" · ")
-                if (details.isNotEmpty()) Text(details)
-            }
-            Box {
-                Command("Edit") { menu = true }
-                DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                    fun close(action: () -> Unit) { menu = false; action() }
-                    DropdownMenuItem(text = { Text("Rename") }, onClick = { close { rename = true } })
-                    DropdownMenuItem(text = { Text("Open first") }, enabled = !isDefault,
-                        onClick = { close { model.makeDefault(place.zip) } })
-                    DropdownMenuItem(text = { Text("Move up") }, enabled = index > 0,
-                        onClick = { close { model.move(place.zip, -1) } })
-                    DropdownMenuItem(text = { Text("Move down") }, enabled = index + 1 < count,
-                        onClick = { close { model.move(place.zip, 1) } })
-                    DropdownMenuItem(text = { Text("Delete") }, onClick = { close { remove = true } })
+                    val weather by remember(place.zip) { model.weather(place.zip) }
+                        .collectAsStateWithLifecycle(initialValue = PlaceWeather())
+                    val summaryVisible = !maximized && !compact
+                    if (summaryVisible) WeatherSummary(place, weather, metric)
+                    Row(Modifier.fillMaxWidth().selectableGroup().padding(top = 4.dp)) {
+                        for (item in WeatherTab.entries) {
+                            val selected = tab == item
+                            Row(Modifier.weight(1f).heightIn(min = 48.dp).bevel().tabFocus(selected)
+                                .selectable(selected, role = Role.Tab) { tab = item }
+                                .padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)) {
+                                if (LocalDensity.current.fontScale <= 1.15f) PixelIcon(item.icon, 14.dp)
+                                Text(item.name, fontSize = 14.sp, lineHeight = 17.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxSize().bevel().padding(4.dp)) {
+                        if (tab == WeatherTab.Radar) key(place.zip) { RadarPage(place, Modifier.fillMaxSize()) }
+                        else {
+                            val pager = rememberPagerState(initialPage = state.places.indexOf(place)) { state.places.size }
+                            LaunchedEffect(place.zip, state.places.map { it.zip }) {
+                                pager.scrollToPage(state.places.indexOf(place))
+                            }
+                            LaunchedEffect(pager) {
+                                snapshotFlow { pager.isScrollInProgress }.collect { moving ->
+                                    if (moving) {
+                                        snapshotFlow { pager.isScrollInProgress }.first { !it }
+                                        model.state.value?.places?.getOrNull(pager.settledPage)?.let { model.select(it.zip) }
+                                    }
+                                }
+                            }
+                            HorizontalPager(pager, modifier = Modifier.fillMaxSize(), key = { state.places[it].zip }) { page ->
+                                val current = state.places[page]
+                                val snapshot by remember(current.zip) { model.alerts(current.zip) }
+                                    .collectAsStateWithLifecycle(initialValue = AlertSnapshot())
+                                val check = checks[current.zip] ?: AlertCheck.Idle
+                                if (tab == WeatherTab.Alerts) AlertsPage(current, snapshot, check) { model.refreshAlerts(current) }
+                                else WeatherPage(current, tab == WeatherTab.Forecast, metric, model,
+                                    refreshes[current.zip] ?: WeatherRefresh(), statuses[current.zip], snapshot, check,
+                                    showSummary = !summaryVisible) { model.select(current.zip); tab = WeatherTab.Alerts }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
-    if (rename) {
-        var name by rememberSaveable { mutableStateOf(place.name) }
-        AlertDialog(onDismissRequest = { rename = false }, title = { Text("Rename ${place.zip}") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Place name") }) },
-            confirmButton = { TextButton(onClick = { model.rename(place.zip, name); rename = false }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } })
-    }
-    if (remove) {
-        AlertDialog(onDismissRequest = { remove = false }, title = { Text("Delete ${place.name}?") },
-            confirmButton = { TextButton(onClick = { remove = false; model.remove(place.zip) }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { remove = false }) { Text("Cancel") } })
+    if (dialog != null) LocationsWindow(dialog!!, state, model, metric, { dialog = it }, { dialog = null })
+    message?.let {
+        ClassicDialog("Weather 95", { model.message.value = null }) {
+            Text(it)
+            Command("OK") { model.message.value = null }
+        }
     }
 }

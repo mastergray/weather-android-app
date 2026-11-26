@@ -23,11 +23,14 @@ import kotlinx.coroutines.sync.withLock
 
 private val Context.settings by preferencesDataStore("settings")
 private val defaultKey = stringPreferencesKey("default_zip")
+private val useLastKey = booleanPreferencesKey("open_last_place")
+private val lastZipKey = stringPreferencesKey("last_zip")
 
 data class PlacesState(
     val places: List<Place>,
     val selected: Place?,
     val defaultZip: String?,
+    val useLast: Boolean,
 )
 
 data class WeatherRefresh(val loading: Boolean = false, val failures: List<WeatherKind> = emptyList())
@@ -50,9 +53,12 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
     val pointStatus = MutableStateFlow<Map<String, String>>(emptyMap())
     private val pending = mutableSetOf<String>()
 
-    val state = combine(dao.observe(), selection, settings.data.map { it[defaultKey] }) { places, zip, preferred ->
-        val default = places.find { it.zip == preferred } ?: places.firstOrNull()
-        PlacesState(places, places.find { it.zip == zip } ?: default, default?.zip)
+    val state = combine(dao.observe(), selection, settings.data) { places, zip, preferences ->
+        val default = places.find { it.zip == preferences[defaultKey] } ?: places.firstOrNull()
+        val useLast = preferences[useLastKey] ?: false
+        val startup = if (useLast) preferences[lastZipKey] else null
+        val selected = places.find { it.zip == (zip ?: startup) } ?: default
+        PlacesState(places, selected, default?.zip, useLast)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
@@ -106,7 +112,29 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun select(zip: String) { selection.value = zip }
+    fun select(zip: String) {
+        selection.value = zip
+        if (state.value?.useLast == true) viewModelScope.launch { settings.edit { it[lastZipKey] = zip } }
+    }
+
+    fun useLastPlace(enabled: Boolean) = viewModelScope.launch {
+        settings.edit { prefs ->
+            prefs[useLastKey] = enabled
+            state.value?.selected?.zip?.let { prefs[lastZipKey] = it }
+        }
+    }
+
+    suspend fun lookupZip(zip: String) = lookup.lookup(zip)
+
+    suspend fun previewLocality(place: Place): String? = try {
+        Nws.api.point("${place.latitude},${place.longitude}").properties.relativeLocation?.properties?.label()
+    } catch (e: java.io.IOException) {
+        null
+    } catch (e: retrofit2.HttpException) {
+        null
+    } catch (e: kotlinx.serialization.SerializationException) {
+        null
+    }
 
     fun add(zip: String) {
         if (saving.value) return
@@ -148,6 +176,7 @@ class PlacesModel(app: Application) : AndroidViewModel(app) {
         edits.withLock {
             val next = dao.observe().first().firstOrNull { it.zip != zip }?.zip
             settings.edit {
+                if (it[lastZipKey] == zip) it.remove(lastZipKey)
                 if (it[defaultKey] == zip) {
                     if (next == null) it.remove(defaultKey) else it[defaultKey] = next
                 }

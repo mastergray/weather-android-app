@@ -84,8 +84,7 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
         }
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(listOfNotNull(place.locality, "ZIP ${place.zip}").joinToString(" · "),
-            Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium)
+        Caption("Weather Radar")
         key(retry) {
             RadarMap(place, frame, frames, recenter, { mapStatus = it }, Modifier.fillMaxWidth().weight(1f))
         }
@@ -124,11 +123,11 @@ internal fun RadarPage(place: Place, modifier: Modifier = Modifier) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Command(if (playing) "Pause" else "Play", Modifier.weight(1f),
-                enabled = frames.size > 1 && mapStatus != MapStatus.BaseError) {
+                enabled = frames.size > 1 && mapStatus != MapStatus.BaseError, icon = if (playing) null else R.drawable.w95_play) {
                 playing = !playing
                 if (playing && frame == frames.last()) { mapStatus = MapStatus.Loading; frame = frames.first() }
             }
-            Command("Recenter", Modifier.weight(1f)) { recenter++ }
+            Command("Recenter", Modifier.weight(1f), icon = R.drawable.w95_center) { recenter++ }
             if (feedError || mapStatus in listOf(MapStatus.BaseError, MapStatus.MissingTiles)) {
                 Command("Retry", Modifier.weight(1f)) { mapStatus = MapStatus.Loading; retry++ }
             }
