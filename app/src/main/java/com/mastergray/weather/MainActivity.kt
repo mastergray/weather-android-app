@@ -223,7 +223,7 @@ private fun MenuAction(label: String, action: () -> Unit) {
 
 @Composable
 private fun OptionsWindow(source: RadarSource, metric: Boolean, model: PlacesModel, close: () -> Unit) {
-    ClassicDialog("Options", close, bodyColor = Color.White) {
+    ClassicDialog("Options", close) {
         Section("Radar source") {
             Column(Modifier.selectableGroup()) {
                 for (option in RadarSource.entries) {

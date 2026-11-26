@@ -24,10 +24,10 @@ import kotlin.math.abs
 internal enum class LocationDialog { Manage, Add, Remove }
 
 @Composable
-internal fun ClassicDialog(title: String, dismiss: () -> Unit, bodyColor: Color = silver,
+internal fun ClassicDialog(title: String, dismiss: () -> Unit,
                            content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.fillMaxWidth().background(bodyColor).bevel().padding(4.dp)) {
+        Column(Modifier.fillMaxWidth().background(silver).bevel().padding(4.dp)) {
             Row(Modifier.fillMaxWidth().background(navy), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).padding(start = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
                 WindowClose(dismiss)
@@ -64,7 +64,7 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
     val index = state.places.indexOf(selected)
     val back = { navigate(LocationDialog.Manage) }
     when (dialog) {
-        LocationDialog.Manage -> ClassicDialog("Locations", dismiss, bodyColor = Color.White) {
+        LocationDialog.Manage -> ClassicDialog("Locations", dismiss) {
             val listScroll = rememberScrollState()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(Modifier.weight(1f).height(252.dp).background(Color.White)
