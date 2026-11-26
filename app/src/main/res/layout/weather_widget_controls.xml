@@ -1,0 +1,15 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:baselineAligned="false">
+    <LinearLayout android:id="@+id/widget_refresh" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:background="@drawable/widget_bevel"
+        android:gravity="center" android:contentDescription="Refresh widget">
+        <ImageView android:layout_width="22dp" android:layout_height="match_parent" android:paddingVertical="1dp"
+            android:scaleType="fitCenter" android:src="@drawable/w95_refresh" />
+        <TextView android:id="@+id/widget_refresh_label" style="@style/WidgetLine" android:layout_width="wrap_content"
+            android:paddingStart="3dp" android:textStyle="bold" android:text="Refresh" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_mode" style="@style/WidgetLine" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:gravity="center" android:background="@drawable/widget_bevel"
+        android:textStyle="bold" android:text="Hourly forecast" android:visibility="gone" />
+</LinearLayout>

@@ -134,9 +134,9 @@ class WeatherWidget : AppWidgetProvider() {
                     val layouts = mapOf(
                         SizeF(240f, 48f) to layout(WidgetSize.Row),
                         SizeF(240f, 64f) to layout(WidgetSize.RoomyRow),
-                        SizeF(240f, 136f) to layout(WidgetSize.Standard),
-                        SizeF(260f, 157f) to layout(WidgetSize.Tall),
-                        SizeF(480f, 136f) to layout(WidgetSize.Wide)
+                        SizeF(240f, 151f) to layout(WidgetSize.Standard),
+                        SizeF(260f, 175f) to layout(WidgetSize.Tall),
+                        SizeF(480f, 151f) to layout(WidgetSize.Wide)
                     )
                     manager.updateAppWidget(id, RemoteViews(layouts))
                 } else {
@@ -146,9 +146,9 @@ class WeatherWidget : AppWidgetProvider() {
                         val height = options.getInt(heightKey)
                         val size = when {
                             height < 64 -> WidgetSize.Row
-                            height < 136 -> WidgetSize.RoomyRow
+                            height < 151 -> WidgetSize.RoomyRow
                             width >= 480 -> WidgetSize.Wide
-                            height >= 157 -> WidgetSize.Tall
+                            height >= 175 -> WidgetSize.Tall
                             else -> WidgetSize.Standard
                         }
                         return layout(size)
@@ -215,6 +215,14 @@ internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant,
     val views = RemoteViews(context.packageName, if (row) R.layout.weather_widget_row else R.layout.weather_widget)
     fun visible(id: Int, show: Boolean) = views.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
     fun link(id: Int, dest: WidgetDestination) = views.setOnClickPendingIntent(id, widgetIntent(context, place?.zip, dest))
+    val compact = size == WidgetSize.Row
+    if (row) {
+        val padding = ((if (compact) 2 else 4) * context.resources.displayMetrics.density).roundToInt()
+        views.setViewPadding(android.R.id.background, padding, padding, padding, padding)
+        val controlText = if (compact) 10f else 13f
+        views.setTextViewTextSize(R.id.widget_mode, TypedValue.COMPLEX_UNIT_SP, controlText)
+        views.setTextViewTextSize(R.id.widget_refresh_label, TypedValue.COMPLEX_UNIT_SP, controlText)
+    }
     val refresh = Intent(context, WeatherWidget::class.java).setAction(WeatherWidget.REFRESH)
     views.setOnClickPendingIntent(R.id.widget_refresh, PendingIntent.getBroadcast(context, 0, refresh, PendingIntent.FLAG_IMMUTABLE))
     link(R.id.widget_window, if (place == null) WidgetDestination.Add else WidgetDestination.Today)
@@ -222,6 +230,11 @@ internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant,
     visible(R.id.widget_body, place != null)
     visible(R.id.widget_mode, place != null)
     if (place == null) {
+        if (row) {
+            views.setTextViewText(R.id.widget_place, context.getString(R.string.app_name))
+            views.setContentDescription(R.id.widget_place, null)
+        }
+        views.setTextViewText(R.id.widget_time, "")
         visible(R.id.widget_icon, false)
         if (!row) visible(R.id.widget_compact_stats, false)
         visible(R.id.widget_alert, false)
@@ -231,7 +244,7 @@ internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant,
     val switch = Intent(context, WeatherWidget::class.java)
         .setAction(if (hourly) WeatherWidget.SHOW_WEEKLY else WeatherWidget.SHOW_HOURLY)
         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-    views.setTextViewText(R.id.widget_mode, if (row) "⇄\n$target" else "$target ⇄")
+    views.setTextViewText(R.id.widget_mode, "$target forecast")
     views.setContentDescription(R.id.widget_mode, "Switch to $target forecast")
     views.setOnClickPendingIntent(R.id.widget_mode, PendingIntent.getBroadcast(context, widgetId, switch, PendingIntent.FLAG_IMMUTABLE))
     val zone = place.timeZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.UTC
@@ -260,12 +273,9 @@ internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant,
     val alert = alerts.active.firstOrNull { it.activeUntil() > now.toEpochMilli() }
     val unknown = place.lastAlertFailure != null || alerts.checkedAt == null ||
         now.toEpochMilli() - alerts.checkedAt >= Duration.ofMinutes(30).toMillis()
-    val shortAlert = size == WidgetSize.Row && (alert != null || unknown)
     if (row) {
-        views.setTextViewTextSize(R.id.widget_place, TypedValue.COMPLEX_UNIT_SP, if (shortAlert) 9f else 12f)
-        views.setTextViewTextSize(R.id.widget_temp, TypedValue.COMPLEX_UNIT_SP,
-            when { shortAlert -> 10f; size == WidgetSize.RoomyRow -> 20f; else -> 16f })
-        views.setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, if (shortAlert) 9f else 10f)
+        views.setTextViewTextSize(R.id.widget_place, TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else 13f)
+        views.setTextViewTextSize(R.id.widget_temp, TypedValue.COMPLEX_UNIT_SP, if (compact) 14f else 19f)
     }
     if (!row) {
         visible(R.id.widget_stats, size == WidgetSize.Wide && alert != null)
@@ -294,13 +304,11 @@ internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant,
         val cell = RemoteViews(context.packageName, if (row) R.layout.weather_widget_day_row else R.layout.weather_widget_day)
         cell.setTextViewText(R.id.widget_weekday, label)
         val iconId = conditionIcon(period.shortForecast, period.isDaytime)
-        val image = if (row && hourly) R.id.widget_hour_icon else R.id.widget_day_icon
-        if (row) cell.setViewVisibility(if (hourly) R.id.widget_day_icon else R.id.widget_hour_icon, View.GONE)
-        cell.setViewVisibility(image, if (iconId == null) View.INVISIBLE else View.VISIBLE)
-        iconId?.let { cell.setImageViewResource(image, it) }
-        cell.setContentDescription(image, period.shortForecast)
+        cell.setViewVisibility(R.id.widget_day_icon, if (iconId == null) View.INVISIBLE else View.VISIBLE)
+        iconId?.let { cell.setImageViewResource(R.id.widget_day_icon, it) }
+        cell.setContentDescription(R.id.widget_day_icon, period.shortForecast)
         if (row) {
-            val textSize = if (shortAlert) 9f else 11f
+            val textSize = if (compact) 10f else 12f
             cell.setTextViewTextSize(R.id.widget_weekday, TypedValue.COMPLEX_UNIT_SP, textSize)
             cell.setTextViewTextSize(R.id.widget_range, TypedValue.COMPLEX_UNIT_SP, textSize)
             cell.setTextViewText(R.id.widget_range, if (low == null) temperature else "${temperature.removeSuffix("°")}/$low")

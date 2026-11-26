@@ -2,7 +2,7 @@
     android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
     android:background="@drawable/widget_bevel" android:gravity="center" android:orientation="vertical">
     <TextView android:id="@+id/widget_weekday" style="@style/WidgetLine" android:gravity="center" android:textStyle="bold" />
-    <ImageView android:id="@+id/widget_day_icon" android:layout_width="24dp" android:layout_height="23dp" />
+    <ImageView android:id="@+id/widget_day_icon" android:layout_width="24dp" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter" />
     <TextView android:id="@+id/widget_high" style="@style/WidgetLine" android:gravity="center" android:textStyle="bold" />
     <TextView android:id="@+id/widget_low" style="@style/WidgetLine" android:gravity="center" />
 </LinearLayout>
