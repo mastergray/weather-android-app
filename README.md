@@ -4,7 +4,7 @@ Enter a US ZIP code to save it on the phone. **Today** shows the latest nearby o
 
 ## Home-screen widget
 
-In **Locations…**, tap **Add home-screen widget…** and confirm placement, or select RetroWeather '95 from the launcher's widget picker. The widget starts at 5×1. Its title bar shows active alerts, and the daily cells show high/low temperatures. The widget uses the default ZIP and the app's units. Tap the current reading for Today, a forecast cell for Forecast, or the alert strip for Alerts. The refresh button requests a new reading when the phone is online.
+In **Locations…**, tap **Add home-screen widget…** and confirm placement, or select RetroWeather '95 from the launcher's widget picker. The widget starts at 5×1. Tap **Hourly** for the next five forecast hours or **Weekly** for five daily highs and lows. Each widget remembers its selection and switches using cached forecasts. Its title bar shows active alerts. The widget uses the default ZIP and the app's units. Tap the current reading for Today, a forecast cell for Forecast, or the alert strip for Alerts. The refresh button requests a new reading when the phone is online.
 
 ## Build the debug APK
 

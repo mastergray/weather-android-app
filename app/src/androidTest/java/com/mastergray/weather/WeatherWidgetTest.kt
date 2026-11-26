@@ -37,7 +37,12 @@ class WeatherWidgetTest {
             isDaytime = i % 2 == 0, shortForecast = conditions[i / 2],
             temperature = if (i % 2 == 0) listOf(56.0, 58.0, 54.0, 52.0, 55.0)[i / 2] else 45.0)
     })
-    private val reading = WidgetReading(place, PlaceWeather(observation, daily = daily), AlertSnapshot(now.toEpochMilli()))
+    private val hours = Forecast(now.toString(), (-1..5).map { offset ->
+        Period(startTime = now.plus(offset.toLong(), ChronoUnit.HOURS).toString(),
+            endTime = now.plus(offset + 1L, ChronoUnit.HOURS).toString(), isDaytime = true,
+            shortForecast = "Sunny", temperature = 52.0 + offset)
+    })
+    private val reading = WidgetReading(place, PlaceWeather(observation, hourly = hours, daily = daily), AlertSnapshot(now.toEpochMilli()))
     private val warning = AlertRecord(place.zip, "test-id", "Heavy Rain", "Severe",
         now.toEpochMilli(), now.plus(4, ChronoUnit.HOURS).toEpochMilli(), null, "", null, null, "", "[]")
 
@@ -85,11 +90,11 @@ class WeatherWidgetTest {
             val host = AppWidgetHostView(context)
             host.setAppWidget(1, info)
             host.setPadding(0, 0, 0, 0)
-            fun render(data: WidgetReading, size: WidgetSize = WidgetSize.Row) {
-                host.updateAppWidget(widgetViews(context, data, now, size))
+            fun render(data: WidgetReading, size: WidgetSize = WidgetSize.Row, hourly: Boolean = false) {
+                host.updateAppWidget(widgetViews(context, data, now, size, 1, hourly))
                 val density = context.resources.displayMetrics.density
                 fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).roundToInt(), View.MeasureSpec.EXACTLY)
-                host.measure(exact(if (size == WidgetSize.Wide) 560 else 340), exact(if (size == WidgetSize.Row) 48 else 150))
+                host.measure(exact(if (size == WidgetSize.Wide) 560 else 340), exact(if (size == WidgetSize.Row) 48 else 160))
                 host.layout(0, 0, host.measuredWidth, host.measuredHeight)
             }
             fun label(id: Int) = host.findViewById<TextView>(id).text.toString()
@@ -100,8 +105,8 @@ class WeatherWidgetTest {
                 host.offsetDescendantRectToMyCoords(view, bounds)
                 assertTrue("Clipped widget child: $bounds", Rect(0, 0, host.width, host.height).contains(bounds))
                 if (view is TextView) {
-                    assertTrue("Clipped text: ${view.text}", view.layout.height <= view.height)
-                    assertEquals("Truncated text: ${view.text}", 0, view.layout.getEllipsisCount(0))
+                    assertTrue("Clipped text: ${view.text}, needs ${view.layout.height}px, has ${view.height}px", view.layout.height <= view.height)
+                    for (line in 0 until view.lineCount) assertEquals("Truncated text: ${view.text}", 0, view.layout.getEllipsisCount(line))
                 }
             }
             fun capture(name: String) {
@@ -128,6 +133,33 @@ class WeatherWidgetTest {
                 assertFits(day.findViewById(R.id.widget_range))
             }
             capture("forecast")
+            assertEquals("⇄\nHourly", label(R.id.widget_mode))
+            val panel = host.findViewById<View>(R.id.widget_window)
+            assertTrue(panel.left > 0)
+            assertEquals(panel.left, panel.top)
+            assertEquals(panel.left, host.width - panel.right)
+            assertEquals(panel.top, host.height - panel.bottom)
+            val mode = host.findViewById<View>(R.id.widget_mode)
+            assertTrue(mode.width >= 48 * context.resources.displayMetrics.density)
+            assertEquals(panel.height - panel.paddingTop - panel.paddingBottom, mode.height)
+            val refresh = host.findViewById<View>(R.id.widget_refresh)
+            assertTrue(refresh.height >= 32 * context.resources.displayMetrics.density)
+            assertTrue(refresh.isClickable)
+            render(reading, hourly = true)
+            assertEquals("⇄\nWeekly", label(R.id.widget_mode))
+            assertTrue(host.findViewById<View>(R.id.widget_mode).isClickable)
+            assertFits(host.findViewById(R.id.widget_mode))
+            assertEquals(5, days.childCount)
+            assertEquals("9a", days.getChildAt(0).findViewById<TextView>(R.id.widget_weekday).text)
+            assertEquals("52°", days.getChildAt(0).findViewById<TextView>(R.id.widget_range).text)
+            assertEquals("1p", days.getChildAt(4).findViewById<TextView>(R.id.widget_weekday).text)
+            for (index in 0 until days.childCount) assertFits(days.getChildAt(index).findViewById(R.id.widget_weekday))
+            capture("hourly")
+            render(reading.copy(weather = reading.weather.copy(hourly = null)), hourly = true)
+            assertEquals("Hourly forecast unavailable", label(R.id.widget_note))
+            render(reading, WidgetSize.Wide, hourly = true)
+            assertFalse(shown(R.id.widget_low))
+            assertEquals("52°", label(R.id.widget_high))
             val active = reading.copy(alerts = reading.alerts.copy(active = listOf(warning)))
             render(active)
             assertTrue(shown(R.id.widget_alert))

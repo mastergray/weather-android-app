@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.work.*
 import java.time.Duration
 import java.time.Instant
@@ -45,25 +47,38 @@ internal suspend fun widgetReading(db: WeatherDatabase, preferred: String?, metr
 
 class WeatherWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == REFRESH) {
-            if (installed(context)) refreshSoon(context, force = true)
-        } else super.onReceive(context, intent)
+        when (intent.action) {
+            REFRESH -> if (installed(context)) refreshSoon(context, force = true)
+            SHOW_HOURLY, SHOW_WEEKLY -> {
+                val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+                val provider = AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider
+                if (provider == ComponentName(context, WeatherWidget::class.java)) runAsync {
+                    context.settings.edit { it[hourlyKey(id)] = intent.action == SHOW_HOURLY }
+                    render(context)
+                }
+            }
+            else -> super.onReceive(context, intent)
+        }
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<WidgetRefreshWorker>(15, TimeUnit.MINUTES).setConstraints(network).build())
-        renderAsync(context)
+        runAsync { render(context) }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
-        renderAsync(context)
+        runAsync { render(context) }
     }
 
-    private fun renderAsync(context: Context) {
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        runAsync { context.settings.edit { prefs -> appWidgetIds.forEach { prefs.remove(hourlyKey(it)) } } }
+    }
+
+    private fun runAsync(block: suspend () -> Unit) {
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            try { render(context) } finally { result.finish() }
+            try { block() } finally { result.finish() }
         }
     }
 
@@ -77,6 +92,9 @@ class WeatherWidget : AppWidgetProvider() {
 
     companion object {
         private const val REPAINT = "widget-repaint"
+        internal const val SHOW_HOURLY = "com.mastergray.weather.WIDGET_SHOW_HOURLY"
+        internal const val SHOW_WEEKLY = "com.mastergray.weather.WIDGET_SHOW_WEEKLY"
+        internal fun hourlyKey(id: Int) = booleanPreferencesKey("widget_hourly_$id")
         private const val PERIODIC = "widget-periodic-refresh"
         private const val IMMEDIATE = "widget-refresh"
         internal const val REFRESH = "com.mastergray.weather.REFRESH_WIDGET"
@@ -108,30 +126,34 @@ class WeatherWidget : AppWidgetProvider() {
                     .setInitialDelay(nextChange - now.toEpochMilli(), TimeUnit.MILLISECONDS).build()
                 WorkManager.getInstance(context).enqueueUniqueWork("$REPAINT-$nextChange", ExistingWorkPolicy.KEEP, repaint)
             }
-            if (Build.VERSION.SDK_INT >= 31) {
-                val layouts = mapOf(
-                    SizeF(240f, 48f) to widgetViews(context, reading, now, WidgetSize.Row),
-                    SizeF(240f, 124f) to widgetViews(context, reading, now, WidgetSize.Standard),
-                    SizeF(260f, 145f) to widgetViews(context, reading, now, WidgetSize.Tall),
-                    SizeF(480f, 124f) to widgetViews(context, reading, now, WidgetSize.Wide)
-                )
-                manager.updateAppWidget(ids, RemoteViews(layouts))
-            } else for (id in ids) {
-                val options = manager.getAppWidgetOptions(id)
-                fun forBounds(widthKey: String, heightKey: String): RemoteViews {
-                    val width = options.getInt(widthKey)
-                    val height = options.getInt(heightKey)
-                    val size = when {
-                        height < 124 -> WidgetSize.Row
-                        width >= 480 -> WidgetSize.Wide
-                        height >= 145 -> WidgetSize.Tall
-                        else -> WidgetSize.Standard
+            for (id in ids) {
+                val hourly = prefs[hourlyKey(id)] ?: false
+                fun layout(size: WidgetSize) = widgetViews(context, reading, now, size, id, hourly)
+                if (Build.VERSION.SDK_INT >= 31) {
+                    val layouts = mapOf(
+                        SizeF(240f, 48f) to layout(WidgetSize.Row),
+                        SizeF(240f, 136f) to layout(WidgetSize.Standard),
+                        SizeF(260f, 157f) to layout(WidgetSize.Tall),
+                        SizeF(480f, 136f) to layout(WidgetSize.Wide)
+                    )
+                    manager.updateAppWidget(id, RemoteViews(layouts))
+                } else {
+                    val options = manager.getAppWidgetOptions(id)
+                    fun forBounds(widthKey: String, heightKey: String): RemoteViews {
+                        val width = options.getInt(widthKey)
+                        val height = options.getInt(heightKey)
+                        val size = when {
+                            height < 136 -> WidgetSize.Row
+                            width >= 480 -> WidgetSize.Wide
+                            height >= 157 -> WidgetSize.Tall
+                            else -> WidgetSize.Standard
+                        }
+                        return layout(size)
                     }
-                    return widgetViews(context, reading, now, size)
+                    val portrait = forBounds(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                    val landscape = forBounds(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                    manager.updateAppWidget(id, RemoteViews(landscape, portrait))
                 }
-                val portrait = forBounds(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-                val landscape = forBounds(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-                manager.updateAppWidget(id, RemoteViews(landscape, portrait))
             }
         }
     }
@@ -182,7 +204,8 @@ private fun widgetIntent(context: Context, zip: String?, destination: WidgetDest
 
 internal enum class WidgetSize { Row, Standard, Tall, Wide }
 
-internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant, size: WidgetSize): RemoteViews {
+internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant, size: WidgetSize,
+                         widgetId: Int, hourly: Boolean): RemoteViews {
     val (place, weather, alerts, metric) = reading
     val row = size == WidgetSize.Row
     val views = RemoteViews(context.packageName, if (row) R.layout.weather_widget_row else R.layout.weather_widget)
@@ -193,15 +216,22 @@ internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant,
     link(R.id.widget_window, if (place == null) WidgetDestination.Add else WidgetDestination.Today)
     visible(R.id.widget_empty, place == null)
     visible(R.id.widget_body, place != null)
+    visible(R.id.widget_mode, place != null)
     if (place == null) {
         if (row) visible(R.id.widget_brand, true) else visible(R.id.widget_compact_stats, false)
         visible(R.id.widget_alert, false)
         return views
     }
+    val target = if (hourly) "Weekly" else "Hourly"
+    val switch = Intent(context, WeatherWidget::class.java)
+        .setAction(if (hourly) WeatherWidget.SHOW_WEEKLY else WeatherWidget.SHOW_HOURLY)
+        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+    views.setTextViewText(R.id.widget_mode, if (row) "⇄\n$target" else "$target ⇄")
+    views.setContentDescription(R.id.widget_mode, "Switch to $target forecast")
+    views.setOnClickPendingIntent(R.id.widget_mode, PendingIntent.getBroadcast(context, widgetId, switch, PendingIntent.FLAG_IMMUTABLE))
     val zone = place.timeZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.UTC
     val obs = weather.current
     val temp = obs?.temperature?.fahrenheit()
-    val days = weather.daily?.periods.orEmpty().filter { Instant.parse(it.endTime) > now }.byDay(zone)
     val today = weather.daily?.periods.orEmpty().filter { Instant.parse(it.startTime).atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate() }
     fun degrees(p: Period?) = p?.degreesF()?.degrees(metric)?.dropLast(1) ?: "—"
     val isDay = weather.hourly?.periods?.find { now >= Instant.parse(it.startTime) && now < Instant.parse(it.endTime) }
@@ -227,27 +257,37 @@ internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant,
     }
     views.removeAllViews(R.id.widget_days)
     link(R.id.widget_days, WidgetDestination.Forecast)
-    for ((date, periods) in days.entries.take(5)) {
-        val p = periods.first()
+    val cells = if (hourly) {
+        weather.hourly?.periods.orEmpty().filter { Instant.parse(it.endTime) > now }.take(5).map { p ->
+            val hour = localTime(p.startTime, zone, "ha").lowercase(Locale.US).removeSuffix("m")
+            ForecastCell(hour, p, degrees(p))
+        }
+    } else {
+        weather.daily?.periods.orEmpty().filter { Instant.parse(it.endTime) > now }.byDay(zone).entries.take(5).map { (date, periods) ->
+            ForecastCell(date.format(DateTimeFormatter.ofPattern("EEE", Locale.US)), periods.first(),
+                degrees(periods.find { it.isDaytime }), degrees(periods.find { !it.isDaytime }))
+        }
+    }
+    for ((label, period, temperature, low) in cells) {
         val cell = RemoteViews(context.packageName, if (row) R.layout.weather_widget_day_row else R.layout.weather_widget_day)
-        cell.setTextViewText(R.id.widget_weekday, date.format(DateTimeFormatter.ofPattern("EEE", Locale.US)))
-        val dayIcon = conditionIcon(p.shortForecast, p.isDaytime)
-        cell.setViewVisibility(R.id.widget_day_icon, if (dayIcon == null) View.INVISIBLE else View.VISIBLE)
-        dayIcon?.let { cell.setImageViewResource(R.id.widget_day_icon, it) }
-        cell.setContentDescription(R.id.widget_day_icon, p.shortForecast)
-        val high = degrees(periods.find { it.isDaytime })
-        val low = degrees(periods.find { !it.isDaytime })
+        cell.setTextViewText(R.id.widget_weekday, label)
+        val iconId = conditionIcon(period.shortForecast, period.isDaytime)
+        cell.setViewVisibility(R.id.widget_day_icon, if (iconId == null) View.INVISIBLE else View.VISIBLE)
+        iconId?.let { cell.setImageViewResource(R.id.widget_day_icon, it) }
+        cell.setContentDescription(R.id.widget_day_icon, period.shortForecast)
         if (row) {
-            cell.setTextViewText(R.id.widget_range, "$high/$low")
-            cell.setContentDescription(R.id.widget_range, "High $high, low $low")
+            cell.setTextViewText(R.id.widget_range, if (low == null) temperature else "${temperature.removeSuffix("°")}/$low")
+            cell.setContentDescription(R.id.widget_range, if (low == null) temperature else "High $temperature, low $low")
         } else {
-            cell.setTextViewText(R.id.widget_high, high)
+            cell.setTextViewText(R.id.widget_high, temperature)
+            cell.setViewVisibility(R.id.widget_low, if (low == null) View.GONE else View.VISIBLE)
             cell.setTextViewText(R.id.widget_low, low)
         }
         views.addView(R.id.widget_days, cell)
     }
-    if (days.isEmpty()) {
+    if (cells.isEmpty()) {
         val empty = RemoteViews(context.packageName, R.layout.weather_widget_note)
+        empty.setTextViewText(R.id.widget_note, if (hourly) "Hourly forecast unavailable" else "Weekly forecast unavailable")
         views.addView(R.id.widget_days, empty)
     }
     val unknown = place.lastAlertFailure != null || alerts.checkedAt == null ||
@@ -263,3 +303,5 @@ internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant,
     link(R.id.widget_alert, WidgetDestination.Alerts)
     return views
 }
+
+private data class ForecastCell(val label: String, val period: Period, val temperature: String, val low: String? = null)
