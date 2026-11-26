@@ -1,4 +1,4 @@
-# Personal Android weather app
+# RetroWeather '95
 
 Version 1 · Draft for discussion · November 25, 2026
 
@@ -31,7 +31,7 @@ Settings controls display units, alert notifications per place, and the backgrou
 
 ## Visual design
 
-Use one fixed Windows 95 theme across the app and home-screen widget. Use a teal desktop around a beveled silver window with a navy Weather 95 title bar. Below the Locations menu, show the saved place picker, current weather icon and temperature, high and low, humidity, and wind. Put the four tabs above the content panel. Forecast uses horizontally scrollable day and hour cells with pixel weather icons. A tap opens the period details. Use matching Windows-style dialogs to add and manage saved ZIPs. Give buttons square corners and beveled edges that appear pressed when tapped. Carry the title bar and temperature treatment into the widget so the place and reading are recognizable at a glance.
+Use one fixed Windows 95 theme across the app and home-screen widget. Use a teal desktop around a beveled silver window with a navy RetroWeather '95 title bar. Below the Locations menu, show the saved place picker, current weather icon and temperature, high and low, humidity, and wind. Put the four tabs above the content panel. Forecast uses horizontally scrollable day and hour cells with pixel weather icons. A tap opens the period details. Use matching Windows-style dialogs to add and manage saved ZIPs. Give buttons square corners and beveled edges that appear pressed when tapped. Carry the title bar and temperature treatment into the widget so the place and reading are recognizable at a glance.
 
 Keep forecast descriptions and alert instructions in a readable, scalable system font. Pair alert colors with the event name on screen and a labeled badge on the widget. Preserve Android touch target sizes even when the visible controls look compact.
 

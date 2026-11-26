@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.flow.first
@@ -77,7 +78,7 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
             Row(Modifier.fillMaxWidth().background(navy), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(5.dp))
                 PixelIcon(R.drawable.w95_app, 25.dp)
-                Text("Weather 95", Modifier.weight(1f).padding(start = 6.dp), color = Color.White,
+                Text(stringResource(R.string.app_name), Modifier.weight(1f).padding(start = 6.dp), color = Color.White,
                     fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 WindowButton("Minimize", "−", minimize)
                 WindowButton(if (maximized) "Restore window" else "Maximize window",
@@ -158,7 +159,7 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
     }
     if (dialog != null) LocationsWindow(dialog!!, state, model, metric, { dialog = it }, { dialog = null })
     message?.let {
-        ClassicDialog("Weather 95", { model.message.value = null }) {
+        ClassicDialog(stringResource(R.string.app_name), { model.message.value = null }) {
             Text(it)
             Command("OK") { model.message.value = null }
         }

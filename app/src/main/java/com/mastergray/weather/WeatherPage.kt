@@ -10,6 +10,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -178,11 +182,13 @@ private fun HourStrip(hours: List<Period>, zone: ZoneId, metric: Boolean) {
         val target = (scroll.firstVisibleItemIndex + step).coerceIn(hours.indices)
         scope.launch { scroll.animateScrollToItem(target) }
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        HourArrow(false, scroll.canScrollBackward) { advance(-1) }
-        LazyRow(Modifier.weight(1f), state = scroll) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val arrowWidth = 16.dp
+        val minCellWidth = with(LocalDensity.current) { 46.sp.toDp() }.coerceAtLeast(48.dp)
+        val cellWidth = ((maxWidth - arrowWidth * 2) / 6).coerceAtLeast(minCellWidth)
+        LazyRow(Modifier.fillMaxWidth().padding(horizontal = arrowWidth), state = scroll) {
             items(hours, key = { it.startTime }) { p ->
-                Column(Modifier.width(61.dp).bevel(selected == p.startTime).clickable(role = Role.Button) {
+                Column(Modifier.width(cellWidth).bevel(selected == p.startTime).clickable(role = Role.Button) {
                     selected = p.startTime.takeUnless { it == selected }
                 }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(localTime(p.startTime, zone, "h a"), fontSize = 14.sp)
@@ -191,7 +197,11 @@ private fun HourStrip(hours: List<Period>, zone: ZoneId, metric: Boolean) {
                 }
             }
         }
-        HourArrow(true, scroll.canScrollForward) { advance(1) }
+        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val rail = Modifier.width(arrowWidth).fillMaxHeight()
+            HourArrow(rail, false, scroll.canScrollBackward) { advance(-1) }
+            HourArrow(rail, true, scroll.canScrollForward) { advance(1) }
+        }
     }
     hours.find { it.startTime == selected }?.let { p ->
         Text("${localTime(p.startTime, zone, "EEE h a")} · ${p.shortForecast} · Precip. ${percent(p.probabilityOfPrecipitation)}",
@@ -200,11 +210,22 @@ private fun HourStrip(hours: List<Period>, zone: ZoneId, metric: Boolean) {
 }
 
 @Composable
-private fun HourArrow(forward: Boolean, enabled: Boolean, action: () -> Unit) {
-    Box(Modifier.width(48.dp).heightIn(min = 76.dp).bevel().clickable(enabled = enabled, role = Role.Button,
-        onClickLabel = if (forward) "Next hour" else "Previous hour", onClick = action),
+private fun HourArrow(modifier: Modifier, forward: Boolean, enabled: Boolean, action: () -> Unit) {
+    val label = if (forward) "Next hour" else "Previous hour"
+    Box(modifier.bevel().semantics { contentDescription = label }
+        .clickable(enabled = enabled, role = Role.Button, onClick = action),
         contentAlignment = Alignment.Center) {
-        Text(if (forward) "▸" else "◂", color = if (enabled) Color.Black else Color.Gray)
+        Canvas(Modifier.size(7.dp, 12.dp)) {
+            val tip = if (forward) size.width else 0f
+            val base = size.width - tip
+            val triangle = Path().apply {
+                moveTo(base, 0f)
+                lineTo(tip, size.height / 2)
+                lineTo(base, size.height)
+                close()
+            }
+            drawPath(triangle, if (enabled) Color.Black else Color.Gray)
+        }
     }
 }
 

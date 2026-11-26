@@ -55,7 +55,7 @@ interface Nws : AlertFeed {
         val api: Nws by lazy {
             val client = OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request().newBuilder()
-                    .header("User-Agent", "PersonalWeather/${BuildConfig.VERSION_NAME} (${BuildConfig.NWS_CONTACT})")
+                    .header("User-Agent", "RetroWeather95/${BuildConfig.VERSION_NAME} (${BuildConfig.NWS_CONTACT})")
                     .header("Accept", "application/geo+json").build()
                 chain.proceed(request)
             }.build()
