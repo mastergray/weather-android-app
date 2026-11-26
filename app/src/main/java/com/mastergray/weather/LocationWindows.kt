@@ -103,15 +103,21 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
                 }
                 Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Command("Add…", Modifier.fillMaxWidth()) { navigate(LocationDialog.Add) }
-                    Command("Set default", Modifier.fillMaxWidth(), enabled = selected != null && selected.zip != state.defaultZip) {
-                        selected?.let { model.makeDefault(it.zip) }
+                    if (selected != null && selected.zip == state.defaultZip) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).bevel(inset = true).padding(5.dp),
+                            contentAlignment = Alignment.Center) {
+                            Text("✓ Default", color = navy, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Command("Set default", Modifier.fillMaxWidth(), enabled = selected != null) {
+                            selected?.let { model.makeDefault(it.zip) }
+                        }
                     }
                     Command("Remove", Modifier.fillMaxWidth(), enabled = selected != null) { navigate(LocationDialog.Remove) }
                     Command("Move up", Modifier.fillMaxWidth(), enabled = index > 0) { selected?.let { model.move(it.zip, -1) } }
                     Command("Move down", Modifier.fillMaxWidth(), enabled = index >= 0 && index < state.places.lastIndex) { selected?.let { model.move(it.zip, 1) } }
                 }
             }
-            Command("OK", Modifier.align(Alignment.End).widthIn(min = 72.dp), action = dismiss)
         }
         LocationDialog.Add -> {
             var zip by rememberSaveable { mutableStateOf("") }

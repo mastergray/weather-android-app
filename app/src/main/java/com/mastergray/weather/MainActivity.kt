@@ -87,8 +87,11 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
     val message by model.message.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(WeatherTab.Today) }
     var dialog by rememberSaveable { mutableStateOf<LocationDialog?>(null) }
+    var optionsOpen by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
     LaunchedEffect(request) {
         val (dest, zip) = request ?: return@LaunchedEffect
+        optionsOpen = false
         state.places.find { it.zip == zip }?.let { model.select(it.zip) }
         dialog = if (dest == WidgetDestination.Add && state.places.isEmpty()) LocationDialog.Add else null
         tab = when (dest) {
@@ -115,9 +118,15 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
                 WindowButton("Close window", "×", close)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Locations…", Modifier.clickable(role = Role.Button) { dialog = LocationDialog.Manage }
-                    .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 10.dp))
-                OptionsMenu(state.radarSource, metric, model)
+                MenuAction("Locations…") { dialog = LocationDialog.Manage }
+                MenuAction("Options…") { optionsOpen = true }
+                MenuAction("Add widget…") {
+                    val widgets = AppWidgetManager.getInstance(context)
+                    if (!widgets.isRequestPinAppWidgetSupported ||
+                        !widgets.requestPinAppWidget(ComponentName(context, WeatherWidget::class.java), null, null)) {
+                        model.message.value = "Open the home-screen widget picker and select RetroWeather '95."
+                    }
+                }
             }
             Column(Modifier.fillMaxSize().bevel(inset = true).padding(6.dp)) {
                 if (place == null) {
@@ -196,6 +205,7 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
             }
         }
     }
+    if (optionsOpen) OptionsWindow(state.radarSource, metric, model) { optionsOpen = false }
     if (dialog != null) LocationsWindow(dialog!!, state, model, { dialog = it }, { dialog = null })
     message?.let {
         ClassicDialog(stringResource(R.string.app_name), { model.message.value = null }) {
@@ -206,30 +216,34 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
 }
 
 @Composable
-private fun OptionsMenu(source: RadarSource, metric: Boolean, model: PlacesModel) {
-    var open by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val widgets = remember(context) { AppWidgetManager.getInstance(context) }
-    Box {
-        Text("Options", Modifier.clickable(role = Role.Button) { open = true }
-            .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 10.dp))
-        DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.background(silver).bevel()) {
-            Text("Radar source", Modifier.padding(horizontal = 12.dp), fontWeight = FontWeight.Bold)
-            RadarSource.entries.forEach { option ->
-                DropdownMenuItem(text = { Text(option.label) },
-                    leadingIcon = { RadioButton(selected = option == source, onClick = null) },
-                    onClick = { model.setRadarSource(option); open = false })
-            }
-            HorizontalDivider()
-            DropdownMenuItem(text = { Text("Metric weather units") },
-                leadingIcon = { Checkbox(checked = metric, onCheckedChange = null) },
-                onClick = { model.setMetric(!metric); open = false })
-            if (widgets.isRequestPinAppWidgetSupported) {
-                DropdownMenuItem(text = { Text("Add home-screen widget…") }, onClick = {
-                    open = false
-                    widgets.requestPinAppWidget(ComponentName(context, WeatherWidget::class.java), null, null)
-                })
+private fun MenuAction(label: String, action: () -> Unit) {
+    Text(label, Modifier.clickable(role = Role.Button, onClick = action)
+        .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 10.dp))
+}
+
+@Composable
+private fun OptionsWindow(source: RadarSource, metric: Boolean, model: PlacesModel, close: () -> Unit) {
+    ClassicDialog("Options", close) {
+        Caption("Radar source")
+        Column(Modifier.selectableGroup()) {
+            for (option in RadarSource.entries) {
+                OptionChoice(option.label, option == source) { model.setRadarSource(option) }
             }
         }
+        Caption("Weather units")
+        Column(Modifier.selectableGroup()) {
+            OptionChoice("US (°F, mph)", !metric) { model.setMetric(false) }
+            OptionChoice("Metric (°C, km/h)", metric) { model.setMetric(true) }
+        }
+    }
+}
+
+@Composable
+private fun OptionChoice(label: String, selected: Boolean, choose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .selectable(selected, role = Role.RadioButton, onClick = choose).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label)
     }
 }

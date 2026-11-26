@@ -1,7 +1,6 @@
 package com.mastergray.weather
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,18 +74,17 @@ internal fun AlertsPage(place: Place, snapshot: AlertSnapshot, check: AlertCheck
         item { Command("Refresh alerts", enabled = check != AlertCheck.Checking, icon = R.drawable.w95_refresh, action = refresh) }
         items(snapshot.active, key = { it.id }) { alert ->
             val expanded = selectedId == alert.id
-            Column(Modifier.fillMaxWidth().background(Color.White).bevel(inset = true).padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Column(Modifier.fillMaxWidth().clickable(role = Role.Button,
+            Column(Modifier.fillMaxWidth().background(Color.White).bevel(inset = true).padding(2.dp)) {
+                Column(Modifier.fillMaxWidth().background(Color(0xff990000)).clickable(role = Role.Button,
                     onClickLabel = if (expanded) "Collapse alert" else "Read full alert") {
                     selected = if (expanded) "" else alert.id
-                }.heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
-                    Text("${if (expanded) "▾" else "▸"}  ${alert.event}", fontWeight = FontWeight.Bold)
-                    Text("Severity: ${alert.severity}")
-                    Text("Issued ${alertTime(alert.issuedAt, zone)}", style = MaterialTheme.typography.bodySmall)
-                    Text("Expires ${alertTime(alert.expiresAt, zone)}", style = MaterialTheme.typography.bodySmall)
+                }.heightIn(min = 48.dp).padding(8.dp), verticalArrangement = Arrangement.Center) {
+                    Text("${if (expanded) "▾" else "▸"}  ${alert.event}", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Severity: ${alert.severity}", color = Color.White)
+                    Text("Issued ${alertTime(alert.issuedAt, zone)}", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                    Text("Expires ${alertTime(alert.expiresAt, zone)}", color = Color.White, style = MaterialTheme.typography.bodySmall)
                 }
-                if (expanded) {
+                if (expanded) Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     alert.headline?.takeIf { it.isNotBlank() }?.let { Text(it, fontWeight = FontWeight.Bold) }
                     if (alert.area.isNotBlank()) Text(alert.area)
                     Text(alert.description)
