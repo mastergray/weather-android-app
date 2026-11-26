@@ -5,6 +5,8 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
+import android.os.Build
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -75,19 +77,33 @@ class WeatherWidgetTest {
         val info = AppWidgetManager.getInstance(context).installedProviders.single {
             it.provider == ComponentName(context, WeatherWidget::class.java)
         }
+        if (Build.VERSION.SDK_INT >= 31) {
+            assertEquals(5, info.targetCellWidth)
+            assertEquals(1, info.targetCellHeight)
+        }
         instrumentation.runOnMainSync {
             val host = AppWidgetHostView(context)
             host.setAppWidget(1, info)
             host.setPadding(0, 0, 0, 0)
-            fun render(data: WidgetReading, wide: Boolean = false) {
-                host.updateAppWidget(widgetViews(context, data, now, wide, tall = true))
+            fun render(data: WidgetReading, size: WidgetSize = WidgetSize.Row) {
+                host.updateAppWidget(widgetViews(context, data, now, size))
                 val density = context.resources.displayMetrics.density
                 fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).roundToInt(), View.MeasureSpec.EXACTLY)
-                host.measure(exact(if (wide) 560 else 340), exact(150))
+                host.measure(exact(if (size == WidgetSize.Wide) 560 else 340), exact(if (size == WidgetSize.Row) 48 else 150))
                 host.layout(0, 0, host.measuredWidth, host.measuredHeight)
             }
             fun label(id: Int) = host.findViewById<TextView>(id).text.toString()
             fun shown(id: Int) = host.findViewById<View>(id).visibility == View.VISIBLE
+            fun assertFits(view: View) {
+                val bounds = Rect(0, 0, view.width, view.height)
+                assertTrue("Widget child has no visible content", !bounds.isEmpty)
+                host.offsetDescendantRectToMyCoords(view, bounds)
+                assertTrue("Clipped widget child: $bounds", Rect(0, 0, host.width, host.height).contains(bounds))
+                if (view is TextView) {
+                    assertTrue("Clipped text: ${view.text}", view.layout.height <= view.height)
+                    assertEquals("Truncated text: ${view.text}", 0, view.layout.getEllipsisCount(0))
+                }
+            }
             fun capture(name: String) {
                 if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
                 val bitmap = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888)
@@ -103,6 +119,14 @@ class WeatherWidgetTest {
             assertEquals(5, days.childCount)
             assertTrue((0 until 5).all { days.getChildAt(it).width > 0 })
             assertFalse(shown(R.id.widget_alert))
+            assertFits(host.findViewById(R.id.widget_temp))
+            assertFits(host.findViewById(R.id.widget_time))
+            for (index in 0 until days.childCount) {
+                val day = days.getChildAt(index)
+                assertFits(day.findViewById(R.id.widget_weekday))
+                assertFits(day.findViewById(R.id.widget_day_icon))
+                assertFits(day.findViewById(R.id.widget_range))
+            }
             capture("forecast")
             val active = reading.copy(alerts = reading.alerts.copy(active = listOf(warning)))
             render(active)
@@ -110,9 +134,13 @@ class WeatherWidgetTest {
             assertTrue(label(R.id.widget_alert_text).contains("Heavy Rain"))
             assertTrue(label(R.id.widget_alert_text).contains("Until"))
             assertTrue(host.findViewById<View>(R.id.widget_alert).isClickable)
-            assertTrue(shown(R.id.widget_compact_stats))
+            assertFalse(shown(R.id.widget_brand))
+            assertFits(host.findViewById(R.id.widget_alert_text))
+            assertFits(host.findViewById(R.id.widget_time))
             capture("alert")
-            render(active, wide = true)
+            render(active, WidgetSize.Tall)
+            assertTrue(shown(R.id.widget_compact_stats))
+            render(active, WidgetSize.Wide)
             assertTrue(shown(R.id.widget_stats))
             capture("wide-alert")
             render(active.copy(place = place.copy(lastAlertFailure = now.toEpochMilli()), metric = true))

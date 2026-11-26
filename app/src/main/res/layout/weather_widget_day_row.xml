@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+    android:gravity="center" android:background="@drawable/widget_bevel" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center">
+        <TextView android:id="@id/widget_weekday" style="@style/WidgetLine" android:layout_width="wrap_content"
+            android:textSize="10sp" android:textStyle="bold" />
+        <ImageView android:id="@id/widget_day_icon" android:layout_width="14dp" android:layout_height="14dp" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_range" style="@style/WidgetLine" android:gravity="center" android:textSize="10sp" />
+</LinearLayout>
