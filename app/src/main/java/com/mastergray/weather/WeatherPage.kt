@@ -244,7 +244,7 @@ private fun ConditionGlyph(period: Period) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().bevel(inset = true).padding(2.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Caption(title)

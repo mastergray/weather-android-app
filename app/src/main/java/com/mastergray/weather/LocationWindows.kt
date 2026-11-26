@@ -24,14 +24,15 @@ import kotlin.math.abs
 internal enum class LocationDialog { Manage, Add, Remove }
 
 @Composable
-internal fun ClassicDialog(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun ClassicDialog(title: String, dismiss: () -> Unit, bodyColor: Color = silver,
+                           content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = dismiss) {
         Column(Modifier.fillMaxWidth().background(silver).bevel().padding(4.dp)) {
             Row(Modifier.fillMaxWidth().background(navy), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).padding(start = 6.dp), color = Color.White, fontWeight = FontWeight.Bold)
                 WindowClose(dismiss)
             }
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp),
+            Column(Modifier.fillMaxWidth().background(bodyColor).verticalScroll(rememberScrollState()).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }

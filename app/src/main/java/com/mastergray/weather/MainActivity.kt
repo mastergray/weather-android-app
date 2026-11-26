@@ -223,17 +223,19 @@ private fun MenuAction(label: String, action: () -> Unit) {
 
 @Composable
 private fun OptionsWindow(source: RadarSource, metric: Boolean, model: PlacesModel, close: () -> Unit) {
-    ClassicDialog("Options", close) {
-        Caption("Radar source")
-        Column(Modifier.selectableGroup()) {
-            for (option in RadarSource.entries) {
-                OptionChoice(option.label, option == source) { model.setRadarSource(option) }
+    ClassicDialog("Options", close, bodyColor = Color.White) {
+        Section("Radar source") {
+            Column(Modifier.selectableGroup()) {
+                for (option in RadarSource.entries) {
+                    OptionChoice(option.label, option == source) { model.setRadarSource(option) }
+                }
             }
         }
-        Caption("Weather units")
-        Column(Modifier.selectableGroup()) {
-            OptionChoice("US (°F, mph)", !metric) { model.setMetric(false) }
-            OptionChoice("Metric (°C, km/h)", metric) { model.setMetric(true) }
+        Section("Weather units") {
+            Column(Modifier.selectableGroup()) {
+                OptionChoice("US (°F, mph)", !metric) { model.setMetric(false) }
+                OptionChoice("Metric (°C, km/h)", metric) { model.setMetric(true) }
+            }
         }
     }
 }
