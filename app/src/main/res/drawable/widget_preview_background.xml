@@ -1,0 +1,4 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/widget_grey" />
+    <item android:drawable="@drawable/weather_widget_preview" />
+</layer-list>

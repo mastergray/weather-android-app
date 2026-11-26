@@ -1,6 +1,6 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@android:color/transparent" android:padding="2dp">
+    android:background="@color/widget_grey" android:padding="2dp">
     <LinearLayout android:id="@id/widget_window" android:layout_width="match_parent" android:layout_height="match_parent"
         android:background="@drawable/widget_bevel" android:padding="1dp" android:orientation="vertical">
         <LinearLayout android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"

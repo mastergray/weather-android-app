@@ -1,4 +1,5 @@
 <resources>
+    <color name="widget_grey">#C3C3C3</color>
     <style name="WidgetLine">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

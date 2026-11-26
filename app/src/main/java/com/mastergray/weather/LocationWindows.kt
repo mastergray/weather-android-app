@@ -12,12 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -112,9 +108,7 @@ internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: 
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(silver).bevel(inset = true).padding(5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-                            Text("★", Modifier.clearAndSetSemantics {}, color = Color(0xffffcc00), fontSize = 20.sp,
-                                style = TextStyle(shadow = Shadow(
-                                    color = Color.DarkGray, offset = Offset(1f, 1f))))
+                            PixelIcon(R.drawable.w95_default_star, 20.dp)
                             Text("Default", color = navy, fontWeight = FontWeight.Bold)
                         }
                     } else {
