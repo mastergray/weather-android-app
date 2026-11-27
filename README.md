@@ -1,4 +1,4 @@
-# a basic weather app for android
+# A Basic Weather App For Android
 
 Enter a US ZIP code and tap **Lookup**. After a match, **Add** saves it on the phone and **Cancel** clears the field for another lookup. **Today** shows the latest nearby observation and a 12-hour outlook. **Forecast** shows up to 48 hours and seven days of National Weather Service forecasts. Swipe the daily and hourly strips or use their left and right arrows to move one period at a time. Tap a day for the full forecast or an hour for rain chances. **Radar** centers an OpenFreeMap street map on the saved ZIP and plays the past hour of published radar scans for the contiguous US. Choose **Iowa State Mesonet** (default) or **NOAA** under **Options → Radar source**. The red count beside the location dropdown opens active NWS alerts for that ZIP from any tab. **Today** also shows an alert banner. Tap the banner or open **Alerts** for issue and expiry times, full text, and instructions. Use the location dropdown to switch ZIPs. Under **Locations…**, highlight a ZIP and tap **Set default** to choose the startup and widget location. The **Options…** dialog also controls weather units for all locations. Changes apply immediately.
 
@@ -16,7 +16,13 @@ Use JDK 17 and an Android SDK with platform 36. Open this directory in Android S
 ./gradlew :app:assembleDebug
 ```
 
-The debug package is written to `app/build/outputs/apk/debug/app-debug.apk` and supports Android 8.0 or later. To use a contact email in the NWS User-Agent, set the Gradle property `weatherContact` when building. The default contact is the maintainer’s public GitHub profile. This value is included in the APK.
+The debug package is written to `app/build/outputs/apk/debug/app-debug.apk` and supports Android 8.0 or later.
+
+### Weather service contact
+
+The National Weather Service requires an identifying `User-Agent`. A website or email is optional and gives NWS a way to reach the maintainer if it detects a problem with requests from the app. [NWS API documentation](https://www.weather.gov/documentation/services-web-api)
+
+The default build identifies the app by name and version and includes the maintainer’s public GitHub profile. It works without extra setup. To use a different public contact, set the Gradle property `weatherContact` at build time (for example, `-PweatherContact=https://example.org/support`). The value is included in the APK.
 
 ## Phone checks
 
