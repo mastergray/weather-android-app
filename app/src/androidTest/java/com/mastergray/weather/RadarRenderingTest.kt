@@ -1,30 +1,35 @@
 package com.mastergray.weather
 
-import android.graphics.Color
-import android.view.View
-import android.view.ViewGroup
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
-import androidx.test.core.app.ActivityScenario
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.filters.LargeTest
-import java.time.Instant
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.roundToInt
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapView
+import android.graphics.Color  // Extracts color channels from bitmap pixels
+import android.view.View  // Provides Android view measurement and visibility APIs
+import android.view.ViewGroup  // Exposes child views for layout inspection
+import androidx.activity.compose.setContent  // Installs the Compose content in the activity
+import androidx.compose.foundation.layout.fillMaxSize  // Expands content to the available bounds
+import androidx.compose.ui.Modifier  // Configures layout, drawing, and interaction
+import androidx.test.core.app.ActivityScenario  // Drives an activity during instrumentation
+import androidx.test.ext.junit.runners.AndroidJUnit4  // Runs JUnit tests on Android
+import androidx.test.filters.LargeTest  // Marks an integration test for instrumentation filtering
+import java.time.Instant  // Represents an absolute observation, issue, or scan time
+import java.util.concurrent.CountDownLatch  // Waits for an asynchronous test callback
+import java.util.concurrent.TimeUnit  // Specifies time units for intervals and timeouts
+import java.util.concurrent.atomic.AtomicInteger  // Tracks a counter across callbacks
+import kotlin.math.roundToInt  // Rounds calculated values to whole numbers
+import org.junit.Assert.assertTrue  // Checks a test condition
+import org.junit.Test  // Marks a runnable test case
+import org.junit.runner.RunWith  // Selects the test runner
+import org.maplibre.android.geometry.LatLng  // Supplies geographic coordinates to the map
+import org.maplibre.android.maps.MapView  // Hosts the native map renderer
 
+// Checks a known archived radar echo in an actual MapLibre render.
 @RunWith(AndroidJUnit4::class)
 @LargeTest
 class RadarRenderingTest {
-    // Live integration test against a fixed archived scan. In tile 8/58/96 the ZIP pixel
-    // (78,38) is transparent and the control pixel (62,105) is green.
+    /*
+     * Instance Methods
+     */
+    // :: VOID -> UNIT
+    // Samples the rendered map near a known echo to catch tile projection or layer-order regressions.
+    // NOTE: In archived tile 8/58/96 the ZIP pixel (78,38) is transparent and the control pixel (62,105) is green.
     @Test fun archivedEchoSouthOfAuroraAppearsInTheNativeMap() {
         val archived = Instant.parse("2026-11-25T18:55:00Z")
         val place = Place("68818", 40.822012, -98.006221, "Aurora")
@@ -68,6 +73,11 @@ class RadarRenderingTest {
         }
     }
 
+    /*
+     * Private Methods
+     */
+    // :: view -> mapView?
+    // Walks the activity's view tree to locate the native map hosted by Compose.
     private fun findMap(view: View): MapView? {
         if (view is MapView) return view
         if (view is ViewGroup) for (index in 0 until view.childCount) {

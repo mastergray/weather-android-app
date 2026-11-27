@@ -1,26 +1,27 @@
 package com.mastergray.weather
 
-import android.appwidget.AppWidgetHostView
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Rect
-import android.os.Build
-import android.view.View
-import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.room.Room
-import kotlinx.coroutines.runBlocking
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import java.time.Instant
-import java.time.temporal.ChronoUnit
-import kotlin.math.roundToInt
-import org.junit.Assert.*
-import org.junit.Test
-import org.junit.runner.RunWith
+import android.appwidget.AppWidgetHostView  // Inflates widget layouts as a launcher would
+import android.appwidget.AppWidgetManager  // Reads widget IDs and sizes and sends launcher updates
+import android.content.ComponentName  // Identifies the widget provider to Android
+import android.graphics.Bitmap  // Holds decoded pixels for sampling or rendering
+import android.graphics.Canvas  // Draws views into a bitmap for inspection
+import android.graphics.Rect  // Describes pixel bounds for drawing or measurement
+import android.os.Build  // Selects widget APIs supported by the device version
+import android.view.View  // Provides Android view measurement and visibility APIs
+import android.widget.LinearLayout  // Groups child views in the widget host layout
+import android.widget.TextView  // Exposes text and layout metrics for widget assertions
+import androidx.room.Room  // Builds the app or test database
+import kotlinx.coroutines.runBlocking  // Runs suspending calls from a synchronous test
+import androidx.test.ext.junit.runners.AndroidJUnit4  // Runs JUnit tests on Android
+import androidx.test.platform.app.InstrumentationRegistry  // Accesses the instrumentation environment and arguments
+import java.time.Instant  // Represents an absolute observation, issue, or scan time
+import java.time.temporal.ChronoUnit  // Selects the unit for time arithmetic
+import kotlin.math.roundToInt  // Rounds calculated values to whole numbers
+import org.junit.Assert.*  // Checks expected outcomes in tests
+import org.junit.Test  // Marks a runnable test case
+import org.junit.runner.RunWith  // Selects the test runner
 
+// Checks shared weather data and the layouts inflated by an Android widget host.
 @RunWith(AndroidJUnit4::class)
 class WeatherWidgetTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -46,6 +47,11 @@ class WeatherWidgetTest {
     private val warning = AlertRecord(place.zip, "test-id", "Heavy Rain", "Severe",
         now.toEpochMilli(), now.plus(4, ChronoUnit.HOURS).toEpochMilli(), null, "", null, null, "", "[]")
 
+    /*
+     * Instance Methods
+     */
+    // :: VOID -> UNIT
+    // Exercises ZIP fallback, alert persistence, and units against the widget's database reader.
     @Test fun widgetReadsDefaultZipAndSharedCache(): Unit = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, WeatherDatabase::class.java).build()
         try {
@@ -78,6 +84,8 @@ class WeatherWidgetTest {
         } finally { db.close() }
     }
 
+    // :: VOID -> UNIT
+    // Renders representative widget sizes and checks their content, visibility, and bounds.
     @Test fun launcherRendersForecastAlertExpiryAndUnavailableStates() {
         val info = AppWidgetManager.getInstance(context).installedProviders.single {
             it.provider == ComponentName(context, WeatherWidget::class.java)
@@ -90,15 +98,25 @@ class WeatherWidgetTest {
             val host = AppWidgetHostView(context)
             host.setAppWidget(1, info)
             host.setPadding(0, 0, 0, 0)
+            // :: widgetReading, widgetSize, BOOL -> UNIT
+            // Applies the supplied reading to the host and lays it out at the test dimensions.
             fun render(data: WidgetReading, size: WidgetSize = WidgetSize.Row, hourly: Boolean = false) {
                 host.updateAppWidget(widgetViews(context, data, now, size, 1, hourly))
                 val density = context.resources.displayMetrics.density
+                // :: INT -> INT
+                // Converts a dp dimension into an exact pixel measure spec for the widget host.
                 fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).roundToInt(), View.MeasureSpec.EXACTLY)
                 host.measure(exact(if (size == WidgetSize.Wide) 560 else 340), exact(when (size) { WidgetSize.Row -> 48; WidgetSize.RoomyRow -> 68; WidgetSize.Tall -> 175; else -> 160 }))
                 host.layout(0, 0, host.measuredWidth, host.measuredHeight)
             }
+            // :: INT -> STRING
+            // Reads the text actually displayed by a widget child.
             fun label(id: Int) = host.findViewById<TextView>(id).text.toString()
+            // :: INT -> BOOL
+            // Checks the visibility flag applied by RemoteViews.
             fun shown(id: Int) = host.findViewById<View>(id).visibility == View.VISIBLE
+            // :: view -> UNIT
+            // Checks child bounds and detects clipped or ellipsized readings.
             fun assertFits(view: View) {
                 val bounds = Rect(0, 0, view.width, view.height)
                 assertTrue("Widget child has no visible content", !bounds.isEmpty)
@@ -109,6 +127,8 @@ class WeatherWidgetTest {
                     for (line in 0 until view.lineCount) assertEquals("Truncated text: ${view.text}", 0, view.layout.getEllipsisCount(line))
                 }
             }
+            // :: STRING -> UNIT
+            // Writes a PNG of the host when the instrumentation run requests screenshots.
             fun capture(name: String) {
                 if (InstrumentationRegistry.getArguments().getString("capture") != "true") return
                 val bitmap = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888)

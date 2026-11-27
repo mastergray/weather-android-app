@@ -1,28 +1,32 @@
 package com.mastergray.weather
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import androidx.compose.foundation.background  // Paints a surface behind content
+import androidx.compose.foundation.clickable  // Attaches tap handling to a Compose element
+import androidx.compose.foundation.layout.*  // Sizes, spaces, and arranges screen elements
+import androidx.compose.foundation.lazy.LazyColumn  // Lays out a vertically scrolling list
+import androidx.compose.foundation.lazy.items  // Adds collection entries to a lazy list
+import androidx.compose.material3.MaterialTheme  // Reads typography from the current Compose theme
+import androidx.compose.material3.Text  // Displays labels and weather readings
+import androidx.compose.runtime.*  // Tracks composition state and manages effects
+import androidx.compose.runtime.saveable.rememberSaveable  // Retains UI state across activity recreation
+import androidx.compose.ui.Modifier  // Configures layout, drawing, and interaction
+import androidx.compose.ui.graphics.Color  // Defines colors for window chrome and content
+import androidx.compose.ui.semantics.Role  // Identifies the kind of control to accessibility services
+import androidx.compose.ui.text.font.FontWeight  // Sets emphasis for text
+import androidx.compose.ui.unit.dp  // Expresses layout dimensions in density-independent pixels
+import java.time.Instant  // Represents an absolute observation, issue, or scan time
+import java.time.ZoneId  // Applies the saved place's time zone
+import java.time.ZoneOffset  // Supplies a fixed offset for UTC timestamps
+import java.time.format.DateTimeFormatter  // Parses or displays provider timestamps
+import java.util.Locale  // Fixes locale-sensitive formatting or matching
 
+// :: LONG, zoneId -> STRING
+// Formats an alert timestamp in the saved place's time zone.
 private fun alertTime(time: Long, zone: ZoneId): String =
     DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a z", Locale.US).withZone(zone).format(Instant.ofEpochMilli(time))
 
+// :: alertSnapshot, alertCheck, zoneId, (VOID -> UNIT) -> UNIT
+// Presents the leading alert and links to the full alert list.
 @Composable
 internal fun TodayAlerts(snapshot: AlertSnapshot, check: AlertCheck, zone: ZoneId, open: () -> Unit) {
     val first = snapshot.active.firstOrNull()
@@ -42,12 +46,16 @@ internal fun TodayAlerts(snapshot: AlertSnapshot, check: AlertCheck, zone: ZoneI
     }
 }
 
+// :: alertSnapshot, zoneId -> STRING
+// Includes the last successful check time when current alert status is unknown.
 private fun failedCheckText(snapshot: AlertSnapshot, zone: ZoneId): String {
     val last = snapshot.checkedAt?.let { "Last successful check: ${alertTime(it, zone)}." }
         ?: "No successful check yet."
     return "Couldn’t check NWS. Current alert status is unknown. $last"
 }
 
+// :: place, alertSnapshot, alertCheck, (VOID -> UNIT) -> UNIT
+// Displays severity-ordered alerts with expandable instructions for the selected ZIP.
 @Composable
 internal fun AlertsPage(place: Place, snapshot: AlertSnapshot, check: AlertCheck, refresh: () -> Unit) {
     val zone = remember(place.timeZone) {

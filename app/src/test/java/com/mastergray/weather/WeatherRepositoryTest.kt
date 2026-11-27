@@ -1,16 +1,17 @@
 package com.mastergray.weather
 
-import java.io.IOException
-import java.time.Instant
-import java.time.ZoneId
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import org.junit.Assert.*
-import org.junit.Test
-import retrofit2.Response
+import java.io.IOException  // Represents failures reading remote data
+import java.time.Instant  // Represents an absolute observation, issue, or scan time
+import java.time.ZoneId  // Applies the saved place's time zone
+import kotlinx.coroutines.flow.Flow  // Streams changes to saved data
+import kotlinx.coroutines.flow.MutableStateFlow  // Holds observable state that can be updated
+import kotlinx.coroutines.flow.first  // Reads a single snapshot from a flow
+import kotlinx.coroutines.runBlocking  // Runs suspending calls from a synchronous test
+import org.junit.Assert.*  // Checks expected outcomes in tests
+import org.junit.Test  // Marks a runnable test case
+import retrofit2.Response  // Exposes response bodies and HTTP status codes
 
+// Exercises weather caching and period selection with in-memory responses.
 class WeatherRepositoryTest {
     private val place = Place("68818", 40.82, -98.0, "Home",
         hourlyUrl = "hourly", forecastUrl = "daily", stationsUrl = "stations")
@@ -18,20 +19,36 @@ class WeatherRepositoryTest {
     private val night = Period("Tonight", "2026-11-26T00:00:00Z", "2026-11-26T12:00:00Z", false, 30.0)
     private val forecast = Forecast("2026-11-25T18:30:00Z", listOf(night))
 
+    /*
+     * Instance Methods
+     */
+    // :: VOID -> UNIT
+    // Checks independent cache writes and retention across partial and offline failures.
     @Test fun cachedProductsSurvivePartialAndOfflineRefreshes() = runBlocking {
         val records = MemoryDao()
         var offline = false
         var dailyDown = false
         val stationsQueried = mutableListOf<String>()
         val api = object : Nws {
+            /*
+             * Overrides
+             */
+            // :: STRING -> SUSPEND(alertCollection)
+            // Fails the test if a weather refresh unexpectedly queries alerts.
             override suspend fun activeAlerts(coordinates: String): AlertCollection = error("Unexpected alert request")
+            // :: STRING -> SUSPEND(pointResult)
+            // Fails the test if a resolved place triggers a point lookup.
             override suspend fun point(coordinates: String): PointResult = error("Point already resolved")
 
+            // :: STRING -> SUSPEND(forecastResult)
+            // Supplies the forecast fixture or simulates the requested endpoint failure.
             override suspend fun forecast(url: String): ForecastResult {
                 if (offline || (dailyDown && url == "daily")) throw IOException()
                 return ForecastResult(forecast)
             }
 
+            // :: STRING -> SUSPEND(stations)
+            // Supplies candidate stations for exercising observation fallback.
             override suspend fun stations(url: String): Stations {
                 if (offline) throw IOException()
                 return Stations(listOf(
@@ -40,6 +57,8 @@ class WeatherRepositoryTest {
                 ))
             }
 
+            // :: STRING -> SUSPEND(response<observationResult>)
+            // Returns the test station response for the requested identifier.
             override suspend fun observation(station: String): Response<ObservationResult> {
                 stationsQueried += station
                 val temp = if (station == "KAUH") null else Measurement(0.0, "wmoUnit:degC")
@@ -62,6 +81,8 @@ class WeatherRepositoryTest {
         assertEquals(before.single { it.kind == WeatherKind.DAILY }, records.records(place.zip).single { it.kind == WeatherKind.DAILY })
     }
 
+    // :: VOID -> UNIT
+    // Checks local-date grouping and removal of completed forecast periods.
     @Test fun nightFirstAndExpiredForecastsRemainReadable() {
         val tomorrow = night.copy(name = "Thursday", startTime = night.endTime, endTime = "2026-11-27T00:00:00Z", isDaytime = true)
         val periods = listOf(night, tomorrow)
@@ -73,11 +94,23 @@ class WeatherRepositoryTest {
         assertEquals("Calm", Observation(night.startTime, "KAUH", windSpeed = Measurement(0.0, "wmoUnit:km_h-1")).wind(false))
     }
 
+    // Stores weather rows in a state flow for the repository tests.
     private class MemoryDao : WeatherDao() {
         private val rows = MutableStateFlow<List<WeatherRecord>>(emptyList())
+        /*
+         * Overrides
+         */
+        // :: STRING -> flow<[weatherRecord]>
+        // Exposes the in-memory rows as a flow for test assertions.
         override fun observe(zip: String): Flow<List<WeatherRecord>> = rows
+        // :: STRING -> SUSPEND([weatherRecord])
+        // Filters the in-memory cache to the requested ZIP.
         override suspend fun records(zip: String) = rows.value.filter { it.zip == zip }
+        // :: STRING -> SUSPEND(BOOL)
+        // Treats the test place as saved for transactional writes.
         override suspend fun exists(zip: String) = true
+        // :: weatherRecord -> SUSPEND(UNIT)
+        // Replaces an existing row for the same ZIP and product.
         override suspend fun store(record: WeatherRecord) {
             rows.value = rows.value.filterNot { it.kind == record.kind && it.zip == record.zip } + record
         }

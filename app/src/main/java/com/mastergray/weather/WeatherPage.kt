@@ -1,43 +1,49 @@
 package com.mastergray.weather
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.*
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
+import androidx.compose.foundation.*  // Supplies drawing, input, and scrolling primitives
+import androidx.compose.foundation.layout.*  // Sizes, spaces, and arranges screen elements
+import androidx.compose.foundation.lazy.*  // Builds scrollable lists and tracks their visible items
+import androidx.compose.material3.*  // Supplies the screen's Material controls and text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox  // Handles pull gestures that refresh weather data
+import androidx.compose.runtime.*  // Tracks composition state and manages effects
+import androidx.compose.runtime.saveable.rememberSaveable  // Retains UI state across activity recreation
+import androidx.compose.ui.Alignment  // Positions content within its layout
+import androidx.compose.ui.Modifier  // Configures layout, drawing, and interaction
+import androidx.compose.ui.graphics.Color  // Defines colors for window chrome and content
+import androidx.compose.ui.graphics.Path  // Outlines shapes for drawing on the Compose canvas
+import androidx.compose.ui.platform.LocalDensity  // Converts between screen pixels and Compose dimensions
+import androidx.compose.ui.semantics.contentDescription  // Supplies an accessible description for visual content
+import androidx.compose.ui.semantics.semantics  // Attaches accessibility information to a layout node
+import androidx.compose.ui.semantics.Role  // Identifies the kind of control to accessibility services
+import androidx.compose.ui.text.SpanStyle  // Styles a selected run of text
+import androidx.compose.ui.text.buildAnnotatedString  // Combines labels and values with different text styles
+import androidx.compose.ui.text.withStyle  // Applies styling only to the enclosed text
+import androidx.compose.ui.text.font.FontWeight  // Sets emphasis for text
+import androidx.compose.ui.unit.*  // Supplies density-independent sizes and text units
+import androidx.lifecycle.compose.collectAsStateWithLifecycle  // Collects flows while the UI is active
+import java.time.Instant  // Represents an absolute observation, issue, or scan time
+import java.time.ZoneId  // Applies the saved place's time zone
+import java.time.ZoneOffset  // Supplies a fixed offset for UTC timestamps
+import java.time.format.DateTimeFormatter  // Parses or displays provider timestamps
+import java.util.Locale  // Fixes locale-sensitive formatting or matching
+import kotlin.math.roundToInt  // Rounds calculated values to whole numbers
+import kotlinx.coroutines.launch  // Starts lifecycle- or operation-scoped coroutine work
+import kotlinx.coroutines.delay  // Waits without blocking the running thread
 
+// :: place.() -> zoneId
+// Resolves the saved time zone with UTC as the fallback.
 private fun Place.zone() = timeZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.UTC
 
+// :: VOID -> instant
+// Provides a clock reading refreshed every minute while the UI is composed.
 @Composable
 private fun currentMinute(): Instant {
     val now by produceState(Instant.now()) { while (true) { value = Instant.now(); delay(60_000) } }
     return now
 }
 
+// :: place, placeWeather, BOOL -> UNIT
+// Displays the current observation alongside the local day's forecast high and low.
 @Composable
 internal fun WeatherSummary(place: Place, weather: PlaceWeather, metric: Boolean) {
     val obs = weather.current
@@ -73,6 +79,8 @@ internal fun WeatherSummary(place: Place, weather: PlaceWeather, metric: Boolean
     }
 }
 
+// :: place, BOOL, BOOL, placesModel, weatherRefresh, STRING?, alertSnapshot, alertCheck, BOOL, (VOID -> UNIT) -> UNIT
+// Presents the cached Today or Forecast view and routes refreshes to the relevant feeds.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: PlacesModel,
@@ -144,6 +152,8 @@ fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: Plac
     }
 }
 
+// :: forecast, instant, zoneId, BOOL -> UNIT
+// Groups day and night periods into selectable local-day cells.
 @Composable
 private fun DayStrip(daily: Forecast, now: Instant, zone: ZoneId, metric: Boolean) {
     val days = daily.visiblePeriods(now).byDay(zone)
@@ -176,6 +186,8 @@ private fun DayStrip(daily: Forecast, now: Instant, zone: ZoneId, metric: Boolea
     }
 }
 
+// :: [period], zoneId, BOOL -> UNIT
+// Displays hourly cells with a selectable condition and precipitation detail.
 @Composable
 private fun HourStrip(hours: List<Period>, zone: ZoneId, metric: Boolean) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -197,11 +209,15 @@ private fun HourStrip(hours: List<Period>, zone: ZoneId, metric: Boolean) {
     }
 }
 
+// :: STRING, INT, INT, dp, (lazyListScope.(dp) -> UNIT) -> UNIT
+// Shares single-period stepping and end-of-list handling between both forecast strips.
 @Composable
 private fun ForecastStrip(period: String, count: Int, visibleCells: Int, minCellWidth: Dp,
                           cells: LazyListScope.(Dp) -> Unit) {
     val scroll = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // :: INT -> UNIT
+    // Scrolls by one cell in the requested direction, bounded by the available items.
     fun advance(step: Int) {
         if (count == 0) return
         val target = (scroll.firstVisibleItemIndex + step).coerceIn(0, count - 1)
@@ -219,6 +235,8 @@ private fun ForecastStrip(period: String, count: Int, visibleCells: Int, minCell
     }
 }
 
+// :: modifier, STRING, BOOL, BOOL, (VOID -> UNIT) -> UNIT
+// Draws a directional rail and exposes its action to accessibility services.
 @Composable
 private fun ForecastArrow(modifier: Modifier, label: String, forward: Boolean, enabled: Boolean, action: () -> Unit) {
     Box(modifier.background(silver).bevel().semantics { contentDescription = label }
@@ -238,6 +256,8 @@ private fun ForecastArrow(modifier: Modifier, label: String, forward: Boolean, e
     }
 }
 
+// :: period -> UNIT
+// Displays condition artwork with the forecast wording as its fallback.
 @Composable
 private fun ConditionGlyph(period: Period) {
     val icon = conditionIcon(period.shortForecast, period.isDaytime)
@@ -245,6 +265,8 @@ private fun ConditionGlyph(period: Period) {
     else PixelIcon(icon, 32.dp, period.shortForecast)
 }
 
+// :: STRING, (columnScope.() -> UNIT) -> UNIT
+// Groups related controls or readings under a navy header.
 @Composable
 internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().background(Color.White).bevel(inset = true).padding(2.dp),
@@ -254,12 +276,16 @@ internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit)
     }
 }
 
+// :: weatherRefresh, weatherKind -> UNIT
+// Distinguishes an empty weather cache from an active or failed refresh.
 @Composable
 private fun Waiting(state: WeatherRefresh, kind: WeatherKind) {
     Text(if (kind in state.failures) "No saved ${kind.label.lowercase(Locale.US)}."
         else if (state.loading) "Loading…" else "Waiting for weather data", Modifier.padding(6.dp))
 }
 
+// :: forecast, zoneId, instant -> UNIT
+// Displays the forecast issue time and identifies an expired final period.
 @Composable
 private fun ForecastTime(forecast: Forecast, zone: ZoneId, now: Instant) {
     val expired = forecast.periods.lastOrNull()?.let { Instant.parse(it.endTime) <= now } == true
@@ -268,4 +294,6 @@ private fun ForecastTime(forecast: Forecast, zone: ZoneId, now: Instant) {
         Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
 }
 
+// :: measurement? -> STRING
+// Formats the reported percentage or displays a dash for missing data.
 private fun percent(m: Measurement?): String = m?.value?.let { "${it.roundToInt()}%" } ?: "—"

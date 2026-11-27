@@ -1,33 +1,37 @@
 package com.mastergray.weather
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.*
+import androidx.compose.foundation.Image  // Displays a drawable in the Compose layout
+import androidx.compose.foundation.background  // Paints a surface behind content
+import androidx.compose.foundation.clickable  // Attaches tap handling to a Compose element
+import androidx.compose.foundation.interaction.MutableInteractionSource  // Tracks interactions with a control
+import androidx.compose.foundation.interaction.collectIsPressedAsState  // Exposes pressed state for button feedback
+import androidx.compose.foundation.layout.*  // Sizes, spaces, and arranges screen elements
+import androidx.compose.material3.Text  // Displays labels and weather readings
+import androidx.compose.runtime.*  // Tracks composition state and manages effects
+import androidx.compose.ui.Alignment  // Positions content within its layout
+import androidx.compose.ui.Modifier  // Configures layout, drawing, and interaction
+import androidx.compose.ui.draw.drawBehind  // Renders custom decoration behind content
+import androidx.compose.ui.graphics.PathEffect  // Defines the dashed focus outline
+import androidx.compose.ui.graphics.drawscope.Stroke  // Draws an outline with the requested width
+import androidx.compose.ui.geometry.Size  // Specifies dimensions for custom drawing
+import androidx.compose.ui.geometry.Offset  // Specifies coordinates for custom drawing
+import androidx.compose.ui.graphics.Color  // Defines colors for window chrome and content
+import androidx.compose.ui.res.painterResource  // Loads pixel artwork from drawable resources
+import androidx.compose.ui.semantics.Role  // Identifies the kind of control to accessibility services
+import androidx.compose.ui.text.font.FontWeight  // Sets emphasis for text
+import androidx.compose.ui.unit.*  // Supplies density-independent sizes and text units
 
 internal val navy = Color(0xff000080)
 internal val silver = Color(0xffc3c3c3)
 internal val desktop = Color(0xff008080)
 private val shadow = Color(0xff777777)
 
+// :: modifier.(BOOL) -> modifier
+// Draws raised or recessed two-tone edges around the modified element.
 internal fun Modifier.bevel(inset: Boolean = false) = drawBehind {
     val px = 1.dp.toPx().coerceAtLeast(1f)
+    // :: INT, color, color -> UNIT
+    // Paints one pair of highlight and shadow edges at the given inset.
     fun edges(n: Int, upper: Color, lower: Color) {
         val a = (n + 0.5f) * px
         val right = size.width - a
@@ -41,6 +45,8 @@ internal fun Modifier.bevel(inset: Boolean = false) = drawBehind {
     edges(1, if (inset) Color.Black else silver, if (inset) silver else shadow)
 }
 
+// :: modifier.(BOOL) -> modifier
+// Draws the dotted focus rectangle on the active tab.
 internal fun Modifier.tabFocus(selected: Boolean): Modifier {
     if (!selected) return this
     return drawBehind {
@@ -51,11 +57,15 @@ internal fun Modifier.tabFocus(selected: Boolean): Modifier {
     }
 }
 
+// :: INT, dp, STRING? -> UNIT
+// Displays a weather or command drawable at the requested size.
 @Composable
 internal fun PixelIcon(id: Int, size: Dp, description: String? = null) {
     Image(painterResource(id), contentDescription = description, Modifier.size(size))
 }
 
+// :: STRING, modifier, BOOL, INT?, (VOID -> UNIT) -> UNIT
+// Renders a beveled command button with press feedback and accessible button semantics.
 @Composable
 internal fun Command(label: String, modifier: Modifier = Modifier, enabled: Boolean = true,
                      icon: Int? = null, action: () -> Unit) {
@@ -71,17 +81,23 @@ internal fun Command(label: String, modifier: Modifier = Modifier, enabled: Bool
     }
 }
 
+// :: STRING -> UNIT
+// Draws a navy section header across its panel.
 @Composable
 internal fun Caption(title: String) {
     Text(title, Modifier.fillMaxWidth().background(navy).padding(horizontal = 8.dp, vertical = 3.dp),
         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 20.sp)
 }
 
+// :: place.() -> STRING
+// Formats a ZIP with its custom name or resolved locality when available.
 internal fun Place.displayLabel(): String {
     val label = name.takeIf { it.isNotBlank() && it != zip } ?: locality
     return label?.let { "$it ($zip)" } ?: "ZIP $zip"
 }
 
+// :: STRING, BOOL -> INT?
+// Matches weather wording to a pixel icon, accounting for daylight.
 internal fun conditionIcon(text: String, day: Boolean): Int? {
     val s = text.lowercase()
     return when {

@@ -1,28 +1,31 @@
 package com.mastergray.weather
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.*
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import kotlin.math.abs
+import androidx.compose.foundation.*  // Supplies drawing, input, and scrolling primitives
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress  // Detects drag gestures after a list item is held
+import androidx.compose.foundation.layout.*  // Sizes, spaces, and arranges screen elements
+import androidx.compose.ui.focus.FocusRequester  // Requests keyboard focus for a control
+import androidx.compose.ui.focus.focusRequester  // Attaches the focus target to its requester
+import androidx.compose.ui.graphics.RectangleShape  // Keeps panel and control corners square
+import androidx.compose.foundation.text.KeyboardOptions  // Configures the soft keyboard for text entry
+import androidx.compose.material3.*  // Supplies the screen's Material controls and text
+import androidx.compose.runtime.*  // Tracks composition state and manages effects
+import androidx.compose.runtime.saveable.rememberSaveable  // Retains UI state across activity recreation
+import androidx.compose.ui.Alignment  // Positions content within its layout
+import androidx.compose.ui.Modifier  // Configures layout, drawing, and interaction
+import androidx.compose.ui.graphics.Color  // Defines colors for window chrome and content
+import androidx.compose.ui.input.pointer.pointerInput  // Handles pointer gestures on a Compose element
+import androidx.compose.ui.text.font.FontWeight  // Sets emphasis for text
+import androidx.compose.ui.text.input.KeyboardType  // Selects the input keyboard for a field
+import androidx.compose.ui.unit.dp  // Expresses layout dimensions in density-independent pixels
+import androidx.compose.ui.unit.sp  // Expresses font sizes in scalable pixels
+import androidx.compose.ui.window.Dialog  // Presents a modal Compose window
+import kotlin.math.abs  // Computes the magnitude of a difference
 
+// Identifies the management, ZIP lookup, and removal dialogs.
 internal enum class LocationDialog { Manage, Add, Remove }
 
+// :: STRING, (VOID -> UNIT), (columnScope.() -> UNIT) -> UNIT
+// Hosts scrollable dialog content in the shared grey window and navy title bar.
 @Composable
 internal fun ClassicDialog(title: String, dismiss: () -> Unit,
                            content: @Composable ColumnScope.() -> Unit) {
@@ -38,6 +41,8 @@ internal fun ClassicDialog(title: String, dismiss: () -> Unit,
     }
 }
 
+// :: (VOID -> UNIT) -> UNIT
+// Gives the small window glyph a full-sized dismiss target.
 @Composable
 private fun WindowClose(dismiss: () -> Unit) {
     Box(Modifier.size(48.dp).clickable(onClickLabel = "Close dialog", onClick = dismiss),
@@ -46,6 +51,8 @@ private fun WindowClose(dismiss: () -> Unit) {
     }
 }
 
+// :: STRING, (STRING -> UNIT), STRING, BOOL, modifier, BOOL -> UNIT
+// Presents a single-line input with the appropriate keyboard for ZIP or text entry.
 @Composable
 private fun Field(value: String, change: (String) -> Unit, label: String, numeric: Boolean = false,
                   modifier: Modifier = Modifier, enabled: Boolean = true) {
@@ -56,6 +63,8 @@ private fun Field(value: String, change: (String) -> Unit, label: String, numeri
         colors = TextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
 }
 
+// :: locationDialog, placesState, placesModel, (locationDialog -> UNIT), (VOID -> UNIT) -> UNIT
+// Manages the highlighted list entry separately from the ZIP displayed on the main screen.
 @Composable
 internal fun LocationsWindow(dialog: LocationDialog, state: PlacesState, model: PlacesModel,
                              navigate: (LocationDialog) -> Unit, dismiss: () -> Unit) {

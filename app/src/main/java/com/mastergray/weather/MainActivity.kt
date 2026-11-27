@@ -1,51 +1,64 @@
 package com.mastergray.weather
 
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
-import android.content.Intent
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.*
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.appwidget.AppWidgetManager  // Reads widget IDs and sizes and sends launcher updates
+import android.content.ComponentName  // Identifies the widget provider to Android
+import android.content.Intent  // Carries widget actions and navigation arguments
+import android.os.Bundle  // Carries activity state or launcher sizing options
+import androidx.activity.ComponentActivity  // Hosts the Compose activity and Android lifecycle
+import androidx.activity.compose.setContent  // Installs the Compose content in the activity
+import androidx.activity.enableEdgeToEdge  // Allows content to extend to the system bars
+import androidx.activity.viewModels  // Obtains the activity-scoped model
+import androidx.compose.foundation.*  // Supplies drawing, input, and scrolling primitives
+import androidx.compose.foundation.layout.*  // Sizes, spaces, and arranges screen elements
+import androidx.compose.foundation.selection.selectable  // Exposes a row as a selectable option
+import androidx.compose.foundation.selection.selectableGroup  // Groups mutually exclusive choices for accessibility
+import androidx.compose.material3.*  // Supplies the screen's Material controls and text
+import androidx.compose.runtime.*  // Tracks composition state and manages effects
+import androidx.compose.runtime.saveable.rememberSaveable  // Retains UI state across activity recreation
+import androidx.compose.ui.Alignment  // Positions content within its layout
+import androidx.compose.ui.Modifier  // Configures layout, drawing, and interaction
+import androidx.compose.ui.graphics.Color  // Defines colors for window chrome and content
+import androidx.compose.ui.platform.LocalContext  // Obtains the Android context inside a composable
+import androidx.compose.ui.platform.LocalDensity  // Converts between screen pixels and Compose dimensions
+import androidx.compose.ui.res.stringResource  // Reads localized UI strings
+import androidx.compose.ui.semantics.*  // Supplies accessibility roles and state descriptions
+import androidx.compose.ui.text.font.FontWeight  // Sets emphasis for text
+import androidx.compose.ui.unit.*  // Supplies density-independent sizes and text units
+import androidx.lifecycle.Lifecycle  // Identifies lifecycle events and active states
+import androidx.lifecycle.compose.LocalLifecycleOwner  // Obtains the lifecycle hosting a composable
+import androidx.lifecycle.repeatOnLifecycle  // Scopes repeated work to an active lifecycle state
+import kotlinx.coroutines.delay  // Waits without blocking the running thread
+import androidx.lifecycle.compose.LifecycleEventEffect  // Runs a Compose effect on a lifecycle event
+import androidx.lifecycle.compose.collectAsStateWithLifecycle  // Collects flows while the UI is active
 
+// Hosts the weather UI and receives navigation requests from the launcher widget.
 class MainActivity : ComponentActivity() {
     private val model: PlacesModel by viewModels()
 
     private var widgetRequest by mutableStateOf<Pair<WidgetDestination, String?>?>(null)
 
+    /*
+     * Private Methods
+     */
+    // :: intent -> UNIT
+    // Extracts the destination and optional ZIP from a recognized widget action.
     private fun acceptWidgetIntent(intent: Intent) {
         val dest = WidgetDestination.entries.find { intent.action == "com.mastergray.weather.widget.${it.name}" } ?: return
         widgetRequest = dest to intent.data?.lastPathSegment
     }
 
+    /*
+     * Overrides
+     */
+    // :: intent -> UNIT
+    // Delivers a widget tap to an existing activity instance.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         acceptWidgetIntent(intent)
     }
 
+    // :: bundle? -> UNIT
+    // Initializes the themed Compose window and processes a fresh widget launch.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) acceptWidgetIntent(intent)
@@ -59,11 +72,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// CONSTRUCTOR :: INT -> weatherTab
+// Associates each weather view with its tab icon.
 private enum class WeatherTab(val icon: Int) {
     Today(R.drawable.w95_today), Forecast(R.drawable.w95_forecast),
     Radar(R.drawable.w95_radar), Alerts(R.drawable.w95_alert)
 }
 
+// :: STRING, STRING, (VOID -> UNIT) -> UNIT
+// Renders a title-bar command with its accessible label and tap target.
 @Composable
 private fun WindowButton(label: String, glyph: String, action: () -> Unit) {
     Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = action)
@@ -75,6 +92,8 @@ private fun WindowButton(label: String, glyph: String, action: () -> Unit) {
     }
 }
 
+// :: placesModel, (VOID -> UNIT), (VOID -> UNIT), pair<widgetDestination, STRING?>?, (VOID -> UNIT) -> UNIT
+// Connects the selected place, weather tabs, dialogs, and widget navigation.
 @Composable
 private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () -> Unit,
                           request: Pair<WidgetDestination, String?>?, handled: () -> Unit) {
@@ -215,12 +234,16 @@ private fun WeatherScreen(model: PlacesModel, minimize: () -> Unit, close: () ->
     }
 }
 
+// :: STRING, (VOID -> UNIT) -> UNIT
+// Presents a top-level menu command in the window's menu bar.
 @Composable
 private fun MenuAction(label: String, action: () -> Unit) {
     Text(label, Modifier.clickable(role = Role.Button, onClick = action)
         .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 10.dp))
 }
 
+// :: radarSource, BOOL, placesModel, (VOID -> UNIT) -> UNIT
+// Applies app-wide radar and unit selections as the user makes them.
 @Composable
 private fun OptionsWindow(source: RadarSource, metric: Boolean, model: PlacesModel, close: () -> Unit) {
     ClassicDialog("Options", close) {
@@ -240,6 +263,8 @@ private fun OptionsWindow(source: RadarSource, metric: Boolean, model: PlacesMod
     }
 }
 
+// :: STRING, BOOL, (VOID -> UNIT) -> UNIT
+// Makes the entire labeled row selectable as a radio option.
 @Composable
 private fun OptionChoice(label: String, selected: Boolean, choose: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)

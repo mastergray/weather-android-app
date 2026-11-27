@@ -1,35 +1,38 @@
 package com.mastergray.weather
 
-import android.content.Context
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import java.time.Instant
-import org.maplibre.android.MapLibre
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.BackgroundLayer
-import org.maplibre.android.style.layers.CircleLayer
-import org.maplibre.android.style.layers.Layer
-import org.maplibre.android.style.layers.Property
-import org.maplibre.android.style.layers.PropertyFactory.*
-import org.maplibre.android.style.layers.RasterLayer
-import org.maplibre.android.style.layers.SymbolLayer
-import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.android.style.sources.RasterSource
-import org.maplibre.android.style.sources.TileSet
-import org.maplibre.android.tile.TileOperation
-import org.maplibre.geojson.Point
+import android.content.Context  // Provides access to Android services and resources
+import androidx.compose.runtime.*  // Tracks composition state and manages effects
+import androidx.compose.ui.Modifier  // Configures layout, drawing, and interaction
+import androidx.compose.ui.platform.LocalContext  // Obtains the Android context inside a composable
+import androidx.compose.ui.viewinterop.AndroidView  // Embeds a native map view in Compose
+import androidx.lifecycle.Lifecycle  // Identifies lifecycle events and active states
+import androidx.lifecycle.LifecycleEventObserver  // Forwards lifecycle changes to the native map
+import androidx.lifecycle.compose.LocalLifecycleOwner  // Obtains the lifecycle hosting a composable
+import java.time.Instant  // Represents an absolute observation, issue, or scan time
+import org.maplibre.android.MapLibre  // Initializes the native map SDK
+import org.maplibre.android.camera.CameraUpdateFactory  // Builds camera moves for the saved ZIP
+import org.maplibre.android.geometry.LatLng  // Supplies geographic coordinates to the map
+import org.maplibre.android.maps.MapLibreMap  // Controls the active native map
+import org.maplibre.android.maps.MapView  // Hosts the native map renderer
+import org.maplibre.android.maps.Style  // Configures the map's layers and sources
+import org.maplibre.android.style.layers.BackgroundLayer  // Identifies the basemap background layer
+import org.maplibre.android.style.layers.CircleLayer  // Renders the saved ZIP marker
+import org.maplibre.android.style.layers.Layer  // Represents a layer in the map style
+import org.maplibre.android.style.layers.Property  // Supplies map style constants
+import org.maplibre.android.style.layers.PropertyFactory.*  // Sets visual properties on map layers
+import org.maplibre.android.style.layers.RasterLayer  // Displays a radar tile mosaic
+import org.maplibre.android.style.layers.SymbolLayer  // Identifies map labels when ordering radar layers
+import org.maplibre.android.style.sources.GeoJsonSource  // Supplies geographic features for the marker
+import org.maplibre.android.style.sources.RasterSource  // Supplies raster imagery for a radar frame
+import org.maplibre.android.style.sources.TileSet  // Describes tile URLs, geographic bounds, and attribution
+import org.maplibre.android.tile.TileOperation  // Identifies renderer tile operations
+import org.maplibre.geojson.Point  // Creates a GeoJSON point for the saved ZIP
 
+// Describes whether the current map can display usable radar imagery.
 internal enum class MapStatus { Loading, Ready, TimedOut, MissingTiles, OutsideCoverage, BaseError }
 
+// :: instant, radarSource -> tileSet
+// Builds a MapLibre tile source description with CONUS bounds and provider attribution.
 internal fun radarTiles(frame: Instant, source: RadarSource = RadarSource.Mesonet) = TileSet("2.2.0", radarTileUrl(frame, source)).apply {
     maxZoom = 9f
     // The four-scalar overload in MapLibre 11.13.5 calls itself. Use the vararg overload.
@@ -38,6 +41,8 @@ internal fun radarTiles(frame: Instant, source: RadarSource = RadarSource.Mesone
         else "<a href='https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/'>Iowa Environmental Mesonet</a>"
 }
 
+// CONSTRUCTOR :: context, place, radarSource, (mapStatus -> UNIT) -> frameMap
+// Owns the native map, visible radar layer, and one-frame lookahead for a place.
 private class FrameMap(context: Context, val place: Place, val source: RadarSource, val report: (MapStatus) -> Unit) {
     val view: MapView
     private var map: MapLibreMap? = null
@@ -71,6 +76,11 @@ private class FrameMap(context: Context, val place: Place, val source: RadarSour
         }
     }
 
+    /*
+     * Instance Methods
+     */
+    // :: (VOID -> UNIT) -> UNIT
+    // Loads the street style and adds the saved ZIP marker before the first scan.
     fun load(onStyle: () -> Unit) {
         view.getMapAsync { loaded ->
             if (destroyed) return@getMapAsync
@@ -100,12 +110,20 @@ private class FrameMap(context: Context, val place: Place, val source: RadarSour
         }
     }
 
+    // :: VOID -> UNIT
+    // Returns the camera to the saved ZIP at its initial zoom.
     fun recenter() { map?.moveCamera(CameraUpdateFactory.newLatLngZoom(center, 7.0)) }
 
+    /*
+     * Private Methods
+     */
+    // :: instant? -> STRING
+    // Names a raster source by provider and scan time.
     private fun sourceId(time: Instant?) = "${source.name}-${time?.epochSecond}"
 
-    // Load the next scan only after the displayed map is idle. The opaque basemap
-    // background covers this layer, and playback reuses the same raster source.
+    // :: VOID -> UNIT
+    // Prepares tiles for the next scan after the displayed map becomes idle.
+    // NOTE: The opaque basemap hides the preload layer until playback reuses its raster source.
     private fun warmNext() {
         val base = style ?: return
         val next = nextFrame ?: return
@@ -117,6 +135,8 @@ private class FrameMap(context: Context, val place: Place, val source: RadarSour
         warming = next
     }
 
+    // :: style -> UNIT
+    // Removes the preload layer and releases its source when no displayed layer uses it.
     private fun clearWarmLayer(base: Style) {
         val old = warming ?: return
         base.removeLayer("radar-preload")
@@ -124,6 +144,11 @@ private class FrameMap(context: Context, val place: Place, val source: RadarSour
         warming = null
     }
 
+    /*
+     * Instance Methods
+     */
+    // :: instant?, [instant] -> UNIT
+    // Switches the visible scan and discards layers outside the available timeline.
     fun show(frame: Instant?, available: List<Instant>) {
         val base = style ?: return
         val index = available.indexOf(frame)
@@ -152,6 +177,8 @@ private class FrameMap(context: Context, val place: Place, val source: RadarSour
         }
     }
 
+    // :: VOID -> UNIT
+    // Releases native map resources and suppresses further callbacks.
     fun destroy() {
         destroyed = true
         style = null
@@ -161,6 +188,8 @@ private class FrameMap(context: Context, val place: Place, val source: RadarSour
     }
 }
 
+// :: place, instant?, [instant], INT, (mapStatus -> UNIT), modifier, radarSource -> UNIT
+// Connects the native renderer to the Compose and activity lifecycles.
 @Composable
 internal fun RadarMap(place: Place, frame: Instant?, available: List<Instant>, recenter: Int,
                       onStatus: (MapStatus) -> Unit, modifier: Modifier, source: RadarSource = RadarSource.Mesonet) {

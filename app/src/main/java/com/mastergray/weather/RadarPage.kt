@@ -1,38 +1,41 @@
 package com.mastergray.weather
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Slider
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import kotlin.math.roundToInt
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import java.io.IOException
-import java.time.Duration
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlinx.coroutines.delay
+import androidx.compose.foundation.Image  // Displays a drawable in the Compose layout
+import androidx.compose.foundation.background  // Paints a surface behind content
+import androidx.compose.foundation.interaction.MutableInteractionSource  // Tracks interactions with a control
+import androidx.compose.foundation.interaction.collectIsDraggedAsState  // Exposes the current drag state to Compose
+import androidx.compose.material3.CircularProgressIndicator  // Animates feedback while radar imagery loads
+import androidx.compose.material3.Slider  // Selects a radar scan along the timeline
+import androidx.compose.material3.ExperimentalMaterial3Api  // Opts in to experimental Material controls
+import androidx.compose.ui.res.painterResource  // Loads pixel artwork from drawable resources
+import androidx.compose.ui.semantics.contentDescription  // Supplies an accessible description for visual content
+import androidx.compose.ui.semantics.semantics  // Attaches accessibility information to a layout node
+import kotlin.math.roundToInt  // Rounds calculated values to whole numbers
+import androidx.compose.foundation.layout.*  // Sizes, spaces, and arranges screen elements
+import androidx.compose.material3.MaterialTheme  // Reads typography from the current Compose theme
+import androidx.compose.material3.Text  // Displays labels and weather readings
+import androidx.compose.runtime.*  // Tracks composition state and manages effects
+import androidx.compose.ui.Alignment  // Positions content within its layout
+import androidx.compose.ui.Modifier  // Configures layout, drawing, and interaction
+import androidx.compose.ui.graphics.Color  // Defines colors for window chrome and content
+import androidx.compose.ui.unit.dp  // Expresses layout dimensions in density-independent pixels
+import androidx.lifecycle.Lifecycle  // Identifies lifecycle events and active states
+import androidx.lifecycle.compose.LocalLifecycleOwner  // Obtains the lifecycle hosting a composable
+import androidx.lifecycle.repeatOnLifecycle  // Scopes repeated work to an active lifecycle state
+import java.io.IOException  // Represents failures reading remote data
+import java.time.Duration  // Computes elapsed time and refresh intervals
+import java.time.Instant  // Represents an absolute observation, issue, or scan time
+import java.time.ZoneId  // Applies the saved place's time zone
+import java.time.ZoneOffset  // Supplies a fixed offset for UTC timestamps
+import java.time.format.DateTimeFormatter  // Parses or displays provider timestamps
+import java.util.Locale  // Fixes locale-sensitive formatting or matching
+import kotlinx.coroutines.delay  // Waits without blocking the running thread
 
+// Represents the waiting, interactive, and retry states of the radar toolbar.
 internal enum class RadarControls { Waiting, Available, Retry }
 
+// :: mapStatus, BOOL, BOOL -> radarControls
+// Requires a rendered frame before enabling the transport controls.
 internal fun radarControls(status: MapStatus, hasFrame: Boolean, feedError: Boolean): RadarControls = when (status) {
     MapStatus.Ready, MapStatus.Loading -> when {
         !hasFrame && feedError -> RadarControls.Retry
@@ -42,6 +45,8 @@ internal fun radarControls(status: MapStatus, hasFrame: Boolean, feedError: Bool
     MapStatus.BaseError, MapStatus.MissingTiles, MapStatus.TimedOut, MapStatus.OutsideCoverage -> RadarControls.Retry
 }
 
+// :: place, radarSource, modifier -> UNIT
+// Coordinates published scans, map readiness, playback, and the ZIP marker reading.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RadarPage(place: Place, source: RadarSource, modifier: Modifier = Modifier) {
@@ -60,6 +65,8 @@ internal fun RadarPage(place: Place, source: RadarSource, modifier: Modifier = M
     var retry by remember { mutableIntStateOf(0) }
     var recenter by remember { mutableIntStateOf(0) }
     val controls = radarControls(mapStatus, frame != null, feedError)
+    // :: instant? -> UNIT
+    // Marks the map as loading when switching to a different scan.
     fun selectFrame(selected: Instant?) {
         if (frame != selected) {
             mapStatus = MapStatus.Loading

@@ -1,26 +1,32 @@
 package com.mastergray.weather
 
-import androidx.activity.compose.setContent
-import androidx.compose.runtime.*
-import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.room.Room
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import java.io.IOException
-import java.time.Instant
-import java.time.ZoneId
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import org.junit.Assert.*
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
+import androidx.activity.compose.setContent  // Installs the Compose content in the activity
+import androidx.compose.runtime.*  // Tracks composition state and manages effects
+import androidx.compose.ui.test.*  // Locates, interacts with, and asserts on Compose nodes
+import androidx.compose.ui.test.junit4.createAndroidComposeRule  // Runs Compose assertions against a launched activity
+import androidx.room.Room  // Builds the app or test database
+import androidx.test.ext.junit.runners.AndroidJUnit4  // Runs JUnit tests on Android
+import androidx.test.platform.app.InstrumentationRegistry  // Accesses the instrumentation environment and arguments
+import java.io.IOException  // Represents failures reading remote data
+import java.time.Instant  // Represents an absolute observation, issue, or scan time
+import java.time.ZoneId  // Applies the saved place's time zone
+import kotlinx.coroutines.flow.first  // Reads a single snapshot from a flow
+import kotlinx.coroutines.runBlocking  // Runs suspending calls from a synchronous test
+import org.junit.Assert.*  // Checks expected outcomes in tests
+import org.junit.Rule  // Registers the activity test fixture with JUnit
+import org.junit.Test  // Marks a runnable test case
+import org.junit.runner.RunWith  // Selects the test runner
 
+// Exercises the alert repository and detail screen together against a recorded NWS warning.
 @RunWith(AndroidJUnit4::class)
 class AlertFlowTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    /*
+     * Instance Methods
+     */
+    // :: VOID -> UNIT
+    // Checks alert navigation, expansion, expiry text, and retention after a failed refresh.
     @Test fun recordedWarningOpensFromTodayAndFailedChecksPreserveIt(): Unit = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val warning = instrumentation.context.assets.open("recorded-warning.json").bufferedReader().use {

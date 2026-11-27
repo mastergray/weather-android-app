@@ -1,52 +1,65 @@
 package com.mastergray.weather
 
-import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.os.Build
-import android.os.Bundle
-import android.util.SizeF
-import android.util.TypedValue
-import android.view.View
-import android.widget.RemoteViews
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.work.*
-import java.time.Duration
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import java.util.concurrent.TimeUnit
-import kotlin.math.roundToInt
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import android.app.PendingIntent  // Lets the launcher invoke widget actions
+import android.appwidget.AppWidgetManager  // Reads widget IDs and sizes and sends launcher updates
+import android.appwidget.AppWidgetProvider  // Receives widget lifecycle broadcasts
+import android.content.ComponentName  // Identifies the widget provider to Android
+import android.content.Context  // Provides access to Android services and resources
+import android.content.Intent  // Carries widget actions and navigation arguments
+import android.os.Build  // Selects widget APIs supported by the device version
+import android.os.Bundle  // Carries activity state or launcher sizing options
+import android.util.SizeF  // Expresses launcher widget dimensions in dp
+import android.util.TypedValue  // Converts between Android display units
+import android.view.View  // Provides Android view measurement and visibility APIs
+import android.widget.RemoteViews  // Describes widget content for the launcher process
+import androidx.datastore.preferences.core.booleanPreferencesKey  // Identifies a persisted true-or-false preference
+import androidx.datastore.preferences.core.edit  // Updates DataStore preferences atomically
+import androidx.work.*  // Schedules and runs background widget updates
+import java.time.Duration  // Computes elapsed time and refresh intervals
+import java.time.Instant  // Represents an absolute observation, issue, or scan time
+import java.time.ZoneId  // Applies the saved place's time zone
+import java.time.ZoneOffset  // Supplies a fixed offset for UTC timestamps
+import java.time.format.DateTimeFormatter  // Parses or displays provider timestamps
+import java.util.Locale  // Fixes locale-sensitive formatting or matching
+import java.util.concurrent.TimeUnit  // Specifies time units for intervals and timeouts
+import kotlin.math.roundToInt  // Rounds calculated values to whole numbers
+import kotlinx.coroutines.*  // Runs and coordinates asynchronous work
+import kotlinx.coroutines.flow.first  // Reads a single snapshot from a flow
+import kotlinx.coroutines.sync.Mutex  // Serializes competing operations in coroutines
+import kotlinx.coroutines.sync.withLock  // Releases the coroutine lock when its operation finishes
 
+// Identifies the in-app screen opened by a widget tap.
 internal enum class WidgetDestination { Today, Forecast, Alerts, Add }
 
+// CONSTRUCTOR :: place?, placeWeather, alertSnapshot, BOOL -> widgetReading
+// Collects the default place, its weather and alerts, and the selected units for rendering.
 internal data class WidgetReading(
     val place: Place?, val weather: PlaceWeather = PlaceWeather(),
     val alerts: AlertSnapshot = AlertSnapshot(), val metric: Boolean = false,
 )
 
+// :: weatherDatabase.(STRING?) -> SUSPEND(place?)
+// Looks up the preferred ZIP and falls back to the first saved place.
 private suspend fun WeatherDatabase.defaultPlace(preferred: String?): Place? {
     val places = places().observe().first()
     return places.find { it.zip == preferred } ?: places.firstOrNull()
 }
 
+// :: weatherDatabase, STRING?, BOOL, instant -> SUSPEND(widgetReading)
+// Reads the same cached products as the app and filters alerts at the supplied time.
 internal suspend fun widgetReading(db: WeatherDatabase, preferred: String?, metric: Boolean, now: Instant): WidgetReading {
     val place = db.defaultPlace(preferred) ?: return WidgetReading(null)
     return WidgetReading(place, WeatherRepository(db.weather(), Nws.api).observe(place.zip).first(),
         db.alerts().observe(place.zip).first().snapshot(now.toEpochMilli()), metric)
 }
 
+// Handles launcher events and coordinates refresh and repaint work across widget instances.
 class WeatherWidget : AppWidgetProvider() {
+    /*
+     * Overrides
+     */
+    // :: context, intent -> UNIT
+    // Routes manual refreshes and validates the widget ID before changing its forecast mode.
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             REFRESH -> if (installed(context)) refreshSoon(context, force = true)
@@ -62,20 +75,31 @@ class WeatherWidget : AppWidgetProvider() {
         }
     }
 
+    // :: context, appWidgetManager, [INT] -> UNIT
+    // Schedules the network-constrained periodic refresh and renders cached data immediately.
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<WidgetRefreshWorker>(15, TimeUnit.MINUTES).setConstraints(network).build())
         runAsync { render(context) }
     }
 
+    // :: context, appWidgetManager, INT, bundle -> UNIT
+    // Rebuilds the widget layouts for the launcher's updated size.
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
         runAsync { render(context) }
     }
 
+    // :: context, [INT] -> UNIT
+    // Removes the forecast-mode preference for each deleted widget.
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         runAsync { context.settings.edit { prefs -> appWidgetIds.forEach { prefs.remove(hourlyKey(it)) } } }
     }
 
+    /*
+     * Private Methods
+     */
+    // :: (VOID -> SUSPEND(UNIT)) -> UNIT
+    // Holds the broadcast open until the background update completes.
     private fun runAsync(block: suspend () -> Unit) {
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
@@ -83,6 +107,11 @@ class WeatherWidget : AppWidgetProvider() {
         }
     }
 
+    /*
+     * Overrides
+     */
+    // :: context -> UNIT
+    // Cancels scheduled refresh and repaint work after the last widget is removed.
     override fun onDisabled(context: Context) {
         WorkManager.getInstance(context).apply {
             cancelUniqueWork(PERIODIC)
@@ -95,6 +124,8 @@ class WeatherWidget : AppWidgetProvider() {
         private const val REPAINT = "widget-repaint"
         internal const val SHOW_HOURLY = "com.mastergray.weather.WIDGET_SHOW_HOURLY"
         internal const val SHOW_WEEKLY = "com.mastergray.weather.WIDGET_SHOW_WEEKLY"
+        // :: INT -> preferences.key<BOOL>
+        // Builds the DataStore key for one widget's forecast mode.
         internal fun hourlyKey(id: Int) = booleanPreferencesKey("widget_hourly_$id")
         private const val PERIODIC = "widget-periodic-refresh"
         private const val IMMEDIATE = "widget-refresh"
@@ -102,15 +133,21 @@ class WeatherWidget : AppWidgetProvider() {
         private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         private val renderLock = Mutex()
 
+        // :: context -> BOOL
+        // Checks whether the launcher has any instances of this provider.
         internal fun installed(context: Context) = AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, WeatherWidget::class.java)).isNotEmpty()
 
+        // :: context, BOOL -> UNIT
+        // Enqueues a network-constrained refresh shared by all widget instances.
         internal fun refreshSoon(context: Context, force: Boolean = false) {
             WorkManager.getInstance(context).enqueueUniqueWork(IMMEDIATE, ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<WidgetRefreshWorker>().setConstraints(network)
                     .setInputData(workDataOf("force" to force)).build())
         }
 
+        // :: context -> SUSPEND(UNIT)
+        // Reads cached data once for all widget sizes and schedules a repaint at the next alert or freshness change.
         internal suspend fun render(context: Context) = renderLock.withLock {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, WeatherWidget::class.java))
@@ -129,6 +166,8 @@ class WeatherWidget : AppWidgetProvider() {
             }
             for (id in ids) {
                 val hourly = prefs[hourlyKey(id)] ?: false
+                // :: widgetSize -> remoteViews
+                // Builds one size variant with this widget's ID and saved mode.
                 fun layout(size: WidgetSize) = widgetViews(context, reading, now, size, id, hourly)
                 if (Build.VERSION.SDK_INT >= 31) {
                     val layouts = mapOf(
@@ -141,6 +180,8 @@ class WeatherWidget : AppWidgetProvider() {
                     manager.updateAppWidget(id, RemoteViews(layouts))
                 } else {
                     val options = manager.getAppWidgetOptions(id)
+                    // :: STRING, STRING -> remoteViews
+                    // Chooses the layout for the supplied legacy launcher bounds.
                     fun forBounds(widthKey: String, heightKey: String): RemoteViews {
                         val width = options.getInt(widthKey)
                         val height = options.getInt(heightKey)
@@ -162,14 +203,28 @@ class WeatherWidget : AppWidgetProvider() {
     }
 }
 
+// CONSTRUCTOR :: context, workerParameters -> widgetRepaintWorker
+// Repaints from cached data when an alert expires or its last check ages.
 class WidgetRepaintWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    /*
+     * Overrides
+     */
+    // :: VOID -> SUSPEND(result)
+    // Renders the current widget snapshot without fetching new data.
     override suspend fun doWork(): Result {
         WeatherWidget.render(applicationContext)
         return Result.success()
     }
 }
 
+// CONSTRUCTOR :: context, workerParameters -> widgetRefreshWorker
+// Refreshes the default place's alerts and weather for installed widgets.
 class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    /*
+     * Overrides
+     */
+    // :: VOID -> SUSPEND(result)
+    // Rechecks alerts, refreshes weather, and requests a retry for recoverable failures.
     override suspend fun doWork(): Result {
         val context = applicationContext
         if (!WeatherWidget.installed(context)) return Result.success()
@@ -198,6 +253,8 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 }
 
+// :: context, STRING?, widgetDestination -> pendingIntent
+// Identifies the target ZIP and tab in an immutable activity pending intent.
 private fun widgetIntent(context: Context, zip: String?, destination: WidgetDestination): PendingIntent {
     val intent = Intent(context, MainActivity::class.java).setAction("com.mastergray.weather.widget.${destination.name}")
         .setData(android.net.Uri.parse("retroweather://widget/${zip.orEmpty()}"))
@@ -205,15 +262,22 @@ private fun widgetIntent(context: Context, zip: String?, destination: WidgetDest
     return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 }
 
+// Distinguishes one-row and expanded layouts supplied to launcher hosts.
 internal enum class WidgetSize { Row, RoomyRow, Standard, Tall, Wide }
 
+// :: context, widgetReading, instant, widgetSize, INT, BOOL -> remoteViews
+// Binds the weather, forecast cells, alert status, and click actions for one widget size.
 internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant, size: WidgetSize,
                          widgetId: Int, hourly: Boolean): RemoteViews {
     val (place, weather, alerts, metric) = reading
     val row = size == WidgetSize.Row || size == WidgetSize.RoomyRow
     val periodCount = if (row) 3 else 5
     val views = RemoteViews(context.packageName, if (row) R.layout.weather_widget_row else R.layout.weather_widget)
+    // :: INT, BOOL -> UNIT
+    // Shows a view or removes it from the widget layout.
     fun visible(id: Int, show: Boolean) = views.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
+    // :: INT, widgetDestination -> UNIT
+    // Routes a widget view's tap to the target screen for its place.
     fun link(id: Int, dest: WidgetDestination) = views.setOnClickPendingIntent(id, widgetIntent(context, place?.zip, dest))
     val compact = size == WidgetSize.Row
     if (row) {
@@ -251,6 +315,8 @@ internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant,
     val obs = weather.current
     val temp = obs?.temperature?.fahrenheit()
     val today = weather.daily?.periods.orEmpty().filter { Instant.parse(it.startTime).atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate() }
+    // :: period? -> STRING
+    // Formats a period temperature for a compact widget cell.
     fun degrees(p: Period?) = p?.degreesF()?.degrees(metric)?.dropLast(1) ?: "—"
     val observationTime = obs?.let { Instant.parse(it.timestamp) } ?: now
     val isDay = weather.hourly?.periods?.find {
@@ -336,4 +402,6 @@ internal fun widgetViews(context: Context, reading: WidgetReading, now: Instant,
     return views
 }
 
+// CONSTRUCTOR :: STRING, period, STRING, STRING? -> forecastCell
+// Holds the label, icon source, and temperatures for one widget forecast cell.
 private data class ForecastCell(val label: String, val period: Period, val temperature: String, val low: String? = null)
