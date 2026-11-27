@@ -94,6 +94,31 @@ class WeatherRepositoryTest {
         assertEquals("Calm", Observation(night.startTime, "KAUH", windSpeed = Measurement(0.0, "wmoUnit:km_h-1")).wind(false))
     }
 
+    // :: VOID -> UNIT
+    // Checks the local midnight split, overnight expiry, and the seventh future date.
+    @Test fun todayAndUpcomingForecastsFollowTheSavedTimeZone() {
+        val evening = Instant.parse(night.startTime)
+        val today = evening.atZone(zone).toLocalDate()
+        val days = (1L..8L).map { offset ->
+            val start = today.plusDays(offset).atTime(6, 0).atZone(zone)
+            night.copy(name = "Day $offset", isDaytime = true,
+                startTime = start.toInstant().toString(), endTime = start.plusHours(12).toInstant().toString())
+        }
+        val earlier = night.copy(name = "Today", isDaytime = true,
+            startTime = evening.minusSeconds(12 * 3600L).toString(), endTime = night.startTime)
+        val daily = forecast.copy(periods = listOf(earlier, night) + days)
+        assertEquals(listOf(earlier, night), daily.dailyOutlook(evening.minusSeconds(1), zone)[today])
+        val outlook = daily.dailyOutlook(evening, zone)
+        assertEquals(listOf(night), outlook[today])
+        assertEquals(days.take(7), (outlook - today).values.flatten())
+
+        val tomorrow = today.plusDays(1)
+        val midnight = tomorrow.atStartOfDay(zone).toInstant()
+        assertEquals(listOf(night, days.first()), daily.dailyOutlook(midnight, zone)[tomorrow])
+        assertEquals(listOf(days.first()), daily.dailyOutlook(Instant.parse(night.endTime), zone)[tomorrow])
+        assertTrue(forecast.dailyOutlook(Instant.parse(night.endTime), zone).isEmpty())
+    }
+
     // Stores weather rows in a state flow for the repository tests.
     private class MemoryDao : WeatherDao() {
         private val rows = MutableStateFlow<List<WeatherRecord>>(emptyList())

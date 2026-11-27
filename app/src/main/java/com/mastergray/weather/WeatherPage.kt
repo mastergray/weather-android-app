@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight  // Sets emphasis for text
 import androidx.compose.ui.unit.*  // Supplies density-independent sizes and text units
 import androidx.lifecycle.compose.collectAsStateWithLifecycle  // Collects flows while the UI is active
 import java.time.Instant  // Represents an absolute observation, issue, or scan time
+import java.time.LocalDate  // Identifies each day in the selected ZIP's forecast
 import java.time.ZoneId  // Applies the saved place's time zone
 import java.time.ZoneOffset  // Supplies a fixed offset for UTC timestamps
 import java.time.format.DateTimeFormatter  // Parses or displays provider timestamps
@@ -89,6 +90,9 @@ fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: Plac
     val weather by remember(place.zip) { model.weather(place.zip) }.collectAsStateWithLifecycle(initialValue = PlaceWeather())
     val zone = remember(place.timeZone) { place.zone() }
     val now = currentMinute()
+    val today = now.atZone(zone).toLocalDate()
+    val daily = weather.daily
+    val outlook = remember(daily, now, zone) { daily?.dailyOutlook(now, zone).orEmpty() }
     val retry = {
         model.refresh(place, force = true)
         if (!forecastTab) model.refreshAlerts(place)
@@ -109,10 +113,11 @@ fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: Plac
                 }
                 if (forecastTab) {
                     Section("7-Day Forecast") {
-                        val daily = weather.daily
                         if (daily == null) Waiting(status, WeatherKind.DAILY)
                         else {
-                            DayStrip(daily, now, zone, metric)
+                            val upcoming = outlook - today
+                            if (upcoming.isEmpty()) Text("No forecast available after today.", Modifier.padding(6.dp))
+                            else DayStrip(upcoming, metric)
                             ForecastTime(daily, zone, now)
                         }
                     }
@@ -124,6 +129,20 @@ fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: Plac
                             Text("Feels like  ${feels.degrees(metric)}", Modifier.padding(horizontal = 6.dp))
                             Text("Observed ${localTime(obs.timestamp, zone, "EEE, MMM d · h:mm a z")} · ${obs.station.substringAfterLast('/')}",
                                 Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Section("Today’s Forecast") {
+                        if (daily == null) Waiting(status, WeatherKind.DAILY)
+                        else {
+                            val periods = outlook[today].orEmpty()
+                            if (periods.isEmpty()) Text("No forecast available for the rest of today.", Modifier.padding(6.dp))
+                            else Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                for (p in periods) {
+                                    val label = if (Instant.parse(p.startTime).atZone(zone).toLocalDate() < today) "Overnight" else p.name
+                                    ForecastPeriodText(p, label)
+                                }
+                            }
+                            ForecastTime(daily, zone, now)
                         }
                     }
                 }
@@ -152,11 +171,10 @@ fun WeatherPage(place: Place, forecastTab: Boolean, metric: Boolean, model: Plac
     }
 }
 
-// :: forecast, instant, zoneId, BOOL -> UNIT
-// Groups day and night periods into selectable local-day cells.
+// :: ARRAY<localDate, [period]>, BOOL -> UNIT
+// Displays upcoming local dates as selectable day and night forecasts.
 @Composable
-private fun DayStrip(daily: Forecast, now: Instant, zone: ZoneId, metric: Boolean) {
-    val days = daily.visiblePeriods(now).byDay(zone)
+private fun DayStrip(days: Map<LocalDate, List<Period>>, metric: Boolean) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     ForecastStrip("day", days.size, 5, 62.dp) { width ->
         for ((date, periods) in days) item(key = date.toString()) {
@@ -178,12 +196,17 @@ private fun DayStrip(daily: Forecast, now: Instant, zone: ZoneId, metric: Boolea
         Column(Modifier.fillMaxWidth().background(Color.White).bevel(inset = true).padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(date.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US)), fontWeight = FontWeight.Bold)
-            for (p in periods) {
-                Text("${p.name} · ${p.shortForecast} · Precip. ${percent(p.probabilityOfPrecipitation)}", fontWeight = FontWeight.Medium)
-                if (p.detailedForecast.isNotBlank()) Text(p.detailedForecast)
-            }
+            for (p in periods) ForecastPeriodText(p)
         }
     }
+}
+
+// :: period, STRING -> UNIT
+// Shows the NWS summary, precipitation chance, and full text for one forecast period.
+@Composable
+private fun ForecastPeriodText(period: Period, label: String = period.name) {
+    Text("$label · ${period.shortForecast} · Precip. ${percent(period.probabilityOfPrecipitation)}", fontWeight = FontWeight.Medium)
+    if (period.detailedForecast.isNotBlank()) Text(period.detailedForecast)
 }
 
 // :: [period], zoneId, BOOL -> UNIT

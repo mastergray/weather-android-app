@@ -22,8 +22,8 @@ In **Locations…**, add or delete a ZIP, reorder the list, or highlight a saved
 
 | Tab | What the user sees and can do |
 | --- | --- |
-| Today | Show the place name, current temperature, feels-like temperature, sky conditions, wind, humidity, and the observation time. Show a red or orange banner for active alerts that opens Alerts. A horizontal strip shows the next 12 hours. |
-| Forecast | Show the next 48 hours and a seven-day list with daytime highs, nighttime lows, and precipitation chances. Tapping a day reveals the full NWS text for its available day and night periods. Retain a first period such as “Tonight” when the forecast starts after sunset. |
+| Today | Show the place name, current temperature, feels-like temperature, sky conditions, wind, humidity, and the observation time. Below Current Conditions, show the remaining NWS periods for today in the saved location’s time zone, including any overnight period still in progress. Show a red or orange banner for active alerts that opens Alerts. A horizontal strip shows the next 12 hours. |
+| Forecast | Show the next 48 hours and up to seven published days starting tomorrow, with daytime highs, nighttime lows, and precipitation chances. Tapping a day reveals the full NWS text for its available day and night periods. |
 | Radar | Open a map centered on the selected place. Show the latest available frame, its valid time, a reflectivity legend, and attribution. Support pinch to zoom, recenter, and play/pause and scrubbing across published scans in the past hour. Scrubbing pauses playback at the selected scan. Label gaps or unavailable coverage so a missing image cannot be mistaken for clear skies. |
 | Alerts | Show active alerts covering the place’s representative point, most severe first. A single alert opens expanded. Multiple alerts start collapsed. Each entry has a red accordion header with white text and gives the event, issue and expiry times, full text, and any NWS instructions. Show the last successful check time, including when the result contains zero alerts. |
 

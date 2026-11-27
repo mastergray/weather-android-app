@@ -1,6 +1,6 @@
 # A Basic Weather App For Android Roadmap
 
-Version 0.7.6 (build 22) implements five of the six v1 milestones. Android weather alert notifications are the remaining feature.
+Version 0.7.7 (build 23) implements five of the six v1 milestones. Android weather alert notifications are the remaining feature.
 
 ## Implemented
 

@@ -126,6 +126,16 @@ fun Forecast.visiblePeriods(now: Instant): List<Period> =
 fun List<Period>.byDay(zone: ZoneId): Map<LocalDate, List<Period>> =
     groupBy { Instant.parse(it.startTime).atZone(zone).toLocalDate() }.entries.take(7).associate { it.toPair() }
 
+// :: forecast.(instant, zoneId) -> ARRAY<localDate, [period]>
+// Groups the remaining daily periods into today and the next seven local dates.
+internal fun Forecast.dailyOutlook(now: Instant, zone: ZoneId): Map<LocalDate, List<Period>> {
+    val lastDay = now.atZone(zone).toLocalDate().plusDays(7)
+    return periods.filter { Instant.parse(it.endTime) > now }.groupBy { period ->
+        // An overnight period already in progress belongs in Today until it ends.
+        maxOf(Instant.parse(period.startTime), now).atZone(zone).toLocalDate()
+    }.filterKeys { it <= lastDay }
+}
+
 // :: DOUBLE?.(BOOL) -> STRING
 // Formats a temperature in the selected units or shows a dash for a missing value.
 fun Double?.degrees(metric: Boolean): String = this?.let {
