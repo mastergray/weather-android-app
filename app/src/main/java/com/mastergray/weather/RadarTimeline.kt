@@ -127,7 +127,7 @@ private interface RadarArchive {
 internal object RadarTimeline {
     private val api = Retrofit.Builder().baseUrl(iem).client(OkHttpClient.Builder().addInterceptor { chain ->
         chain.proceed(chain.request().newBuilder()
-            .header("User-Agent", "RetroWeather95/${BuildConfig.VERSION_NAME} (${BuildConfig.NWS_CONTACT})").build())
+            .header("User-Agent", BuildConfig.WEATHER_USER_AGENT).build())
     }.build()).build().create(RadarArchive::class.java)
 
     /*

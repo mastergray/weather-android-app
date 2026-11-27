@@ -22,7 +22,7 @@ The debug package is written to `app/build/outputs/apk/debug/app-debug.apk` and 
 
 The National Weather Service requires an identifying `User-Agent`. A website or email is optional and gives NWS a way to reach the maintainer if it detects a problem with requests from the app. [NWS API documentation](https://www.weather.gov/documentation/services-web-api)
 
-The default build identifies the app by name and version and includes the maintainer’s public GitHub profile. It works without extra setup. To use a different public contact, set the Gradle property `weatherContact` at build time (for example, `-PweatherContact=https://example.org/support`). The value is included in the APK.
+Leave `weatherContact` unset for a standard build. The app sends only its name and version (for example, `RetroWeather95/0.7.6`). To include a public contact, pass `-PweatherContact=https://example.org/support` when building. That value is included in the APK and appended to the request header.
 
 ## Phone checks
 

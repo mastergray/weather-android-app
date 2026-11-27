@@ -16,8 +16,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 22
         versionName = "0.7.6"
-        val contact = providers.gradleProperty("weatherContact").orElse("https://github.com/mastergray").get()
-        buildConfigField("String", "NWS_CONTACT", "\"" + contact.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
+        val contact = providers.gradleProperty("weatherContact").orNull.orEmpty().trim()
+        val appAgent = "RetroWeather95/$versionName"
+        val userAgent = if (contact.isEmpty()) appAgent else "$appAgent ($contact)"
+        buildConfigField("String", "WEATHER_USER_AGENT", "\"" + userAgent.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
