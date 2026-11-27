@@ -29,3 +29,7 @@ Open **Radar**. A spinner appears while the scan loads. Play, the scrub bar, and
 Open **Alerts** and check the last successful lookup time. A failed refresh marks current status unknown and retains the last successful result.
 
 The bundled lookup contains the GEOID, INTPTLAT, and INTPTLONG columns from the 2024 national ZCTA Gazetteer, sorted by the five-character GEOID. [US Census source archive](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip)
+
+## License
+
+RetroWeather '95's original code and documentation are licensed under the [MIT License](LICENSE). Third-party components, assets, and data retain their respective licenses and attribution requirements.
